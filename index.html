@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>TeleNOC AI — Multi-ISP Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;500&family=Nunito:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ── CSS Variables ── */
+:root {
+  --bg:     #070e1a;
+  --surface:#0d1828;
+  --card:   #111f33;
+  --raised: #172540;
+  --rim:    rgba(255,255,255,0.06);
+  --rim2:   rgba(255,255,255,0.11);
+  --rim3:   rgba(255,255,255,0.18);
+
+  --indigo:  #6366f1;
+  --indigo-d:rgba(99,102,241,0.14);
+  --indigo-g:rgba(99,102,241,0.3);
+  --cyan:    #22d3ee;
+  --cyan-d:  rgba(34,211,238,0.1);
+  --green:   #10b981;
+  --green-d: rgba(16,185,129,0.12);
+  --green-g: rgba(16,185,129,0.28);
+  --amber:   #f59e0b;
+  --amber-d: rgba(245,158,11,0.12);
+  --red:     #ef4444;
+  --red-d:   rgba(239,68,68,0.12);
+  --red-g:   rgba(239,68,68,0.28);
+  --sky:     #38bdf8;
+  --violet:  #a78bfa;
+  --violet-d:rgba(167,139,250,0.12);
+
+  --t1: #eef2ff;
+  --t2: #8b9cc0;
+  --t3: #3d4f68;
+
+  --ff-h:'Syne',sans-serif;
+  --ff-b:'Nunito',sans-serif;
+  --ff-m:'IBM Plex Mono',monospace;
+
+  --r:    12px;
+  --r-sm: 7px;
+  --r-lg: 18px;
+}
+
+/* ── Reset ── */
+*,*::before,*::after { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: var(--ff-b);
+  background:  var(--bg);
+  color:       var(--t1);
+  min-height:  100vh;
+  overflow-x:  hidden;
+  font-size:   14px;
+}
+
+/* ── Background effects ── */
+body::before {
+  content:'';
+  position:fixed; inset:0;
+  background:
+    radial-gradient(ellipse 70% 40% at 10% 5%, rgba(99,102,241,0.06) 0%, transparent 65%),
+    radial-gradient(ellipse 50% 35% at 88% 88%, rgba(16,185,129,0.05) 0%, transparent 60%);
+  pointer-events:none; z-index:0;
+}
+body::after {
+  content:'';
+  position:fixed; inset:0;
+  background-image:
+    linear-gradient(rgba(99,102,241,0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(99,102,241,0.02) 1px, transparent 1px);
+  background-size:52px 52px;
+  pointer-events:none; z-index:0;
+}
+
+/* ── TOPBAR ── */
+.topbar {
+  position:sticky; top:0; z-index:1000;
+  background:rgba(7,14,26,0.94);
+  backdrop-filter:blur(18px);
+  border-bottom:1px solid var(--rim2);
+  padding:0 24px;
+  display:flex; align-items:center;
+  height:58px; gap:12px;
+}
+.tb-logo {
+  width:36px; height:36px;
+  background:linear-gradient(135deg,var(--indigo),#4338ca);
+  border-radius:8px;
+  display:flex; align-items:center; justify-content:center;
+  font-size:16px; color:#fff;
+  box-shadow:0 0 18px var(--indigo-g);
+  flex-shrink:0;
+}
+.tb-name { font-family:var(--ff-h); font-size:14px; font-weight:800; letter-spacing:-.2px; flex-shrink:0; margin-right:16px; }
+.tb-name span { display:block; font-size:9px; color:var(--t3); font-family:var(--ff-m); letter-spacing:.6px; margin-top:1px; }
+.tb-nav { display:flex; align-items:center; gap:2px; flex:1; overflow-x:auto; scrollbar-width:none; }
+.tb-nav::-webkit-scrollbar { display:none; }
+.nav-tab {
+  display:flex; align-items:center; gap:6px;
+  padding:7px 13px; border-radius:var(--r-sm);
+  font-size:12px; font-weight:600; color:var(--t3);
+  cursor:pointer; white-space:nowrap;
+  border:1px solid transparent;
+  transition:all .2s; user-select:none;
+}
+.nav-tab:hover  { color:var(--t2); background:rgba(255,255,255,0.04); }
+.nav-tab.active { color:var(--t1); background:var(--indigo-d); border-color:rgba(99,102,241,0.25); }
+.isp-dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
+.tab-badge {
+  background:var(--red); color:#fff;
+  font-size:9px; min-width:16px; height:16px;
+  border-radius:8px; padding:0 4px;
+  display:flex; align-items:center; justify-content:center;
+  font-family:var(--ff-m);
+}
+.tb-sep { width:1px; height:22px; background:var(--rim2); margin:0 4px; flex-shrink:0; }
+.tb-right { margin-left:auto; flex-shrink:0; display:flex; align-items:center; gap:14px; }
+.api-pill { display:flex; align-items:center; gap:7px; font-family:var(--ff-m); font-size:10px; }
+.api-dot {
+  width:8px; height:8px; border-radius:50%;
+  background:var(--green);
+  box-shadow:0 0 8px var(--green-g);
+  animation:blink 1.8s ease-in-out infinite;
+}
+.api-lbl { color:var(--green); }
+.tb-clock { font-family:var(--ff-m); font-size:11px; color:var(--t3); }
+.tb-clock b { color:var(--t2); }
+
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.25} }
+
+/* ── PAGES ── */
+.page { display:none; position:relative; z-index:1; min-height:calc(100vh - 58px); padding:26px 24px 60px; }
+.page.active { display:block; animation:pageIn .28s ease; }
+@keyframes pageIn { from{opacity:0;transform:translateY(7px)} to{opacity:1;transform:none} }
+
+.pg-head {
+  display:flex; align-items:flex-start;
+  justify-content:space-between;
+  margin-bottom:26px; gap:16px; flex-wrap:wrap;
+}
+.pg-title h2 { font-family:var(--ff-h); font-size:22px; font-weight:800; letter-spacing:-.4px; }
+.pg-title p  { font-family:var(--ff-m); font-size:10px; color:var(--t3); margin-top:3px; letter-spacing:.4px; }
+
+/* ── CARD ── */
+.card { background:var(--card); border:1px solid var(--rim); border-radius:var(--r); padding:20px 22px; transition:border-color .2s; }
+.card:hover { border-color:var(--rim2); }
+.card-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+.card-title { display:flex; align-items:center; gap:9px; font-family:var(--ff-h); font-size:13px; font-weight:700; }
+.ico { width:28px; height:28px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:12px; }
+.ico-ind    { background:var(--indigo-d); color:var(--indigo); }
+.ico-green  { background:var(--green-d);  color:var(--green);  }
+.ico-amber  { background:var(--amber-d);  color:var(--amber);  }
+.ico-red    { background:var(--red-d);    color:var(--red);    }
+.ico-cyan   { background:var(--cyan-d);   color:var(--cyan);   }
+.ico-violet { background:var(--violet-d); color:var(--violet); }
+
+/* ── KPI BOX ── */
+.kpi-box {
+  background:var(--card); border:1px solid var(--rim);
+  border-radius:var(--r); padding:18px 20px;
+  display:flex; align-items:center; gap:14px;
+  transition:all .2s;
+}
+.kpi-box:hover { border-color:var(--rim2); background:var(--raised); }
+.kpi-ico { width:42px; height:42px; border-radius:var(--r-sm); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+.kpi-lbl { font-family:var(--ff-m); font-size:10px; color:var(--t3); text-transform:uppercase; letter-spacing:.6px; margin-bottom:4px; }
+.kpi-val { font-family:var(--ff-h); font-size:24px; font-weight:700; letter-spacing:-.5px; line-height:1; }
+.kpi-sub { font-size:11px; color:var(--t2); margin-top:3px; }
+
+/* ── BADGE ── */
+.badge {
+  display:inline-flex; align-items:center; gap:6px;
+  padding:5px 11px; border-radius:20px;
+  font-family:var(--ff-m); font-size:10px; border:1px solid;
+}
+.badge .dot { width:6px; height:6px; border-radius:50%; animation:blink 1.8s ease-in-out infinite; }
+.badge.online   { background:var(--green-d); border-color:rgba(16,185,129,.22); color:var(--green); }
+.badge.online .dot { background:var(--green); box-shadow:0 0 6px var(--green); }
+.badge.warning  { background:var(--amber-d); border-color:rgba(245,158,11,.22); color:var(--amber); }
+.badge.warning .dot { background:var(--amber); box-shadow:0 0 6px var(--amber); }
+.badge.critical { background:var(--red-d);   border-color:rgba(239,68,68,.28);  color:var(--red);   }
+.badge.critical .dot { background:var(--red); box-shadow:0 0 6px var(--red); animation-duration:.6s; }
+
+/* ── GRIDS ── */
+.g2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.g3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; }
+.g4 { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+.g5 { display:grid; grid-template-columns:repeat(5,1fr); gap:14px; }
+.mb { margin-bottom:20px; }
+
+/* ── TABLE ── */
+.tbl { width:100%; border-collapse:collapse; font-size:12px; }
+.tbl th {
+  font-family:var(--ff-m); font-size:9px; color:var(--t3);
+  text-transform:uppercase; letter-spacing:.7px;
+  padding:10px 14px; text-align:left;
+  border-bottom:1px solid var(--rim2);
+}
+.tbl td { padding:11px 14px; color:var(--t2); border-bottom:1px solid var(--rim); font-family:var(--ff-m); font-size:11px; }
+.tbl tr:last-child td { border-bottom:none; }
+.tbl tr:hover td { background:rgba(255,255,255,.02); }
+.hi { color:var(--t1)!important; font-weight:500; }
+.ok { color:var(--green)!important; }
+.wn { color:var(--amber)!important; }
+.cr { color:var(--red)!important;   }
+
+/* ── HEALTH BAR ── */
+.hbar-row   { display:flex; justify-content:space-between; margin-bottom:5px; }
+.hbar-lbl   { font-family:var(--ff-m); font-size:10px; color:var(--t3); }
+.hbar-pct   { font-family:var(--ff-h); font-size:13px; font-weight:700; }
+.hbar-track { height:6px; background:rgba(255,255,255,.05); border-radius:4px; overflow:hidden; margin-bottom:14px; }
+.hbar-fill  { height:100%; border-radius:4px; transition:width .65s cubic-bezier(.4,0,.2,1), background .4s; }
+
+/* ── AI ITEM ── */
+.ai-item {
+  display:flex; gap:12px; align-items:flex-start;
+  background:var(--surface); border:1px solid var(--rim);
+  border-radius:var(--r-sm); padding:12px 14px; margin-bottom:10px;
+}
+.ai-item.ok   { border-left:3px solid rgba(16,185,129,.45); }
+.ai-item.warn { border-left:3px solid rgba(245,158,11,.5);  }
+.ai-item.crit { border-left:3px solid rgba(239,68,68,.55);  }
+.ai-ico-w { width:28px; height:28px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0; }
+.ai-item.ok   .ai-ico-w { background:var(--green-d); color:var(--green); }
+.ai-item.warn .ai-ico-w { background:var(--amber-d); color:var(--amber); }
+.ai-item.crit .ai-ico-w { background:var(--red-d);   color:var(--red);   }
+.ai-title { font-size:12px; font-weight:700; margin-bottom:2px; }
+.ai-msg   { font-size:11px; color:var(--t2); font-family:var(--ff-m); line-height:1.5; }
+.ai-ts    { font-size:9px; color:var(--t3); font-family:var(--ff-m); margin-top:3px; }
+
+/* ── ALERT CARD ── */
+.alert-card { display:flex; align-items:flex-start; gap:14px; border-radius:var(--r); padding:16px 18px; border:1px solid; margin-bottom:12px; }
+.alert-card.crit { background:rgba(239,68,68,.07);  border-color:rgba(239,68,68,.28);  }
+.alert-card.warn { background:rgba(245,158,11,.07); border-color:rgba(245,158,11,.28); }
+.alert-card.ok   { background:rgba(16,185,129,.07); border-color:rgba(16,185,129,.22); }
+.alert-icon { font-size:20px; flex-shrink:0; }
+.alert-card.crit .alert-icon { color:var(--red);   }
+.alert-card.warn .alert-icon { color:var(--amber); }
+.alert-card.ok   .alert-icon { color:var(--green); }
+.alert-body h4 { font-size:13px; font-weight:700; margin-bottom:3px; }
+.alert-body p  { font-size:11px; color:var(--t2); font-family:var(--ff-m); line-height:1.5; }
+.alert-meta    { font-size:10px; color:var(--t3); font-family:var(--ff-m); margin-top:4px; }
+
+/* ── SIGNAL TOWER ── */
+.tower-stage { position:relative; width:56px; height:84px; display:flex; align-items:flex-end; justify-content:center; }
+.s-arc {
+  position:absolute; border-radius:50%;
+  border:1.5px solid var(--arc-c, #6366f1);
+  left:50%; top:8px; transform:translateX(-50%);
+  clip-path:polygon(0 0, 100% 0, 100% 52%, 0 52%);
+  animation:arcFade 2.8s ease-out infinite; opacity:0;
+}
+.s-arc:nth-child(1) { width:16px; height:16px; animation-delay:0s;    }
+.s-arc:nth-child(2) { width:30px; height:30px; animation-delay:.65s;  }
+.s-arc:nth-child(3) { width:44px; height:44px; animation-delay:1.3s;  }
+.s-arc:nth-child(4) { width:56px; height:56px; animation-delay:1.95s; }
+@keyframes arcFade { 0%{opacity:.85} 70%{opacity:.15} 100%{opacity:0} }
+
+/* ── TOPOLOGY ── */
+.topo-flow { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:0; padding:20px 0; }
+.topo-node { display:flex; flex-direction:column; align-items:center; gap:8px; }
+.topo-box {
+  width:60px; height:60px; background:var(--raised);
+  border:1px solid var(--rim2); border-radius:10px;
+  display:flex; align-items:center; justify-content:center;
+  font-size:26px; position:relative;
+}
+.topo-box.on::after {
+  content:''; position:absolute; top:-4px; right:-4px;
+  width:10px; height:10px; border-radius:50%;
+  background:var(--green); box-shadow:0 0 8px var(--green-g);
+  animation:blink 1.8s ease-in-out infinite;
+}
+.topo-lbl { font-family:var(--ff-m); font-size:9px; color:var(--t3); text-align:center; line-height:1.4; }
+.topo-lbl b { color:var(--t2); display:block; }
+.topo-conn { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:0 8px; padding-bottom:24px; }
+.conn-line { width:50px; height:2px; border-radius:2px; background:linear-gradient(90deg,var(--indigo),var(--green)); position:relative; overflow:hidden; }
+.conn-line::after {
+  content:''; position:absolute; inset:0;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent);
+  animation:dataFlow 1.4s linear infinite;
+}
+@keyframes dataFlow { from{transform:translateX(-100%)} to{transform:translateX(200%)} }
+.conn-proto { font-family:var(--ff-m); font-size:9px; color:var(--t3); }
+
+/* ── BUTTONS ── */
+.btn { display:inline-flex; align-items:center; gap:7px; padding:9px 18px; border-radius:var(--r-sm); font-family:var(--ff-b); font-size:12px; font-weight:700; cursor:pointer; border:none; transition:all .2s; }
+.btn-primary { background:var(--indigo); color:#fff; }
+.btn-primary:hover { background:#4f46e5; box-shadow:0 0 20px var(--indigo-g); }
+.btn-outline { background:transparent; color:var(--t2); border:1px solid var(--rim2); }
+.btn-outline:hover { border-color:var(--rim3); color:var(--t1); }
+
+/* ── TOAST ── */
+#toasts { position:fixed; bottom:22px; right:22px; z-index:9999; display:flex; flex-direction:column-reverse; gap:8px; }
+.toast {
+  display:flex; align-items:center; gap:10px;
+  background:var(--raised); border:1px solid var(--rim2);
+  border-radius:var(--r-sm); padding:11px 15px;
+  font-family:var(--ff-m); font-size:11px; color:var(--t1);
+  box-shadow:0 8px 40px rgba(0,0,0,.55); max-width:300px;
+  animation:toastIn .3s cubic-bezier(.34,1.56,.64,1);
+}
+.toast i { font-size:14px; }
+.toast.ok   i { color:var(--green); }
+.toast.warn i { color:var(--amber); }
+.toast.crit i { color:var(--red);   }
+@keyframes toastIn { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:none} }
+
+/* ── SIM STATUS BAR ── */
+.sim-bar {
+  background:var(--surface); border:1px solid var(--rim2);
+  border-radius:var(--r-sm); padding:6px 14px;
+  font-family:var(--ff-m); font-size:10px; color:var(--t3);
+  display:flex; align-items:center; gap:8px;
+}
+.sim-bar .live-dot { width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 8px var(--green); animation:blink 1.4s ease-in-out infinite; }
+
+/* ── RESPONSIVE ── */
+@media(max-width:1100px) { .g5{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(2,1fr)} }
+@media(max-width:800px)  { .g3,.g2{grid-template-columns:1fr} }
+@media(max-width:600px)  { .page{padding:16px 12px 48px} .g5{grid-template-columns:1fr 1fr} }
+</style>
+</head>
+<body>
+
+<div id="toasts"></div>
+
+<!-- ═══ TOPBAR ═══ -->
+<nav class="topbar">
+  <div class="tb-logo"><i class="fa-solid fa-satellite-dish"></i></div>
+  <div class="tb-name">TeleNOC AI<span>INDIA · MULTI-ISP NOC</span></div>
+
+  <div class="tb-nav">
+    <div class="nav-tab active" data-page="overview" onclick="nav('overview')">
+      <i class="fa-solid fa-gauge-high"></i> Overview
+    </div>
+    <div class="tb-sep"></div>
+    <div class="nav-tab" data-page="airtel" onclick="nav('airtel')">
+      <span class="isp-dot" style="background:#f87171"></span> Airtel
+    </div>
+    <div class="nav-tab" data-page="jio" onclick="nav('jio')">
+      <span class="isp-dot" style="background:#60a5fa"></span> Jio
+    </div>
+    <div class="nav-tab" data-page="vi" onclick="nav('vi')">
+      <span class="isp-dot" style="background:#c084fc"></span> Vi
+    </div>
+    <div class="nav-tab" data-page="bsnl" onclick="nav('bsnl')">
+      <span class="isp-dot" style="background:#fbbf24"></span> BSNL
+    </div>
+    <div class="tb-sep"></div>
+    <div class="nav-tab" data-page="charts"   onclick="nav('charts')"  ><i class="fa-solid fa-chart-line"></i> Charts</div>
+    <div class="nav-tab" data-page="ai"       onclick="nav('ai')"      ><i class="fa-solid fa-brain"></i> AI Intel</div>
+    <div class="nav-tab" data-page="topology" onclick="nav('topology')"><i class="fa-solid fa-diagram-project"></i> Topology</div>
+    <div class="nav-tab" data-page="alerts"   onclick="nav('alerts')"  >
+      <i class="fa-solid fa-bell"></i> Alerts
+      <span class="tab-badge" id="alertBadge">0</span>
+    </div>
+    <div class="nav-tab" onclick="window.open('my-network.html','_blank')">
+      <i class="fa-solid fa-mobile-screen"></i> My Network
+    </div>
+  </div>
+
+  <div class="tb-right">
+    <div class="api-pill">
+      <div class="api-dot" id="apiDot"></div>
+      <span class="api-lbl" id="apiLbl">LIVE</span>
+    </div>
+    <div class="tb-clock">Updated: <b id="clock">—</b></div>
+  </div>
+</nav>
+
+<!-- ═══ PAGE: OVERVIEW ═══ -->
+<div class="page active" id="page-overview">
+  <div class="pg-head">
+    <div class="pg-title">
+      <h2>Network Overview</h2>
+      <p>REAL-TIME · ALL ISPs · SIMULATION ENGINE v1.0</p>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span class="sim-bar"><span class="live-dot"></span>SIMULATION ACTIVE</span>
+      <span class="badge online" id="netStatus"><span class="dot"></span>Network Online</span>
+    </div>
+  </div>
+
+  <!-- KPI GRID -->
+  <div class="kpi-grid g5 mb">
+    <div class="kpi-box">
+      <div class="kpi-ico ico-ind"><i class="fa-solid fa-wave-square"></i></div>
+      <div><div class="kpi-lbl">Avg Latency</div><div class="kpi-val" id="kLat">—</div><div class="kpi-sub">ms round-trip</div></div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-ico ico-green"><i class="fa-solid fa-network-wired"></i></div>
+      <div><div class="kpi-lbl">Total Bandwidth</div><div class="kpi-val" id="kBw">—</div><div class="kpi-sub">Mbps combined</div></div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-ico ico-cyan"><i class="fa-solid fa-heart-pulse"></i></div>
+      <div><div class="kpi-lbl">Avg Health</div><div class="kpi-val" id="kHealth">—</div><div class="kpi-sub">score /100</div></div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-ico ico-red"><i class="fa-solid fa-triangle-exclamation"></i></div>
+      <div><div class="kpi-lbl">Critical ISPs</div><div class="kpi-val" id="kCrit">—</div><div class="kpi-sub">need attention</div></div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-ico ico-amber"><i class="fa-solid fa-droplet"></i></div>
+      <div><div class="kpi-lbl">Avg Packet Loss</div><div class="kpi-val" id="kPkt">—</div><div class="kpi-sub">% all ISPs</div></div>
+    </div>
+  </div>
+
+  <!-- ISP TABLE -->
+  <div style="display:flex;align-items:center;gap:9px;margin-bottom:14px;">
+    <h3 style="font-family:var(--ff-h);font-size:15px;font-weight:700;">ISP Status Table</h3>
+  </div>
+  <div class="card mb" style="padding:0;overflow:hidden;">
+    <table class="tbl">
+      <thead><tr><th>ISP</th><th>Status</th><th>Latency</th><th>Packet Loss</th><th>Bandwidth</th><th>Health</th><th>Action</th></tr></thead>
+      <tbody id="ovTable"></tbody>
+    </table>
+  </div>
+
+  <!-- HEALTH RINGS -->
+  <div style="display:flex;align-items:center;gap:9px;margin-bottom:14px;">
+    <h3 style="font-family:var(--ff-h);font-size:15px;font-weight:700;">Health Rings</h3>
+  </div>
+  <div class="g4 mb" id="healthRings"></div>
+
+  <!-- OVERVIEW CHARTS -->
+  <div class="g2">
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title"><div class="ico ico-ind"><i class="fa-solid fa-chart-line"></i></div>Live Latency Trend</div>
+      </div>
+      <div style="height:160px"><canvas id="ovLat"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title"><div class="ico ico-green"><i class="fa-solid fa-chart-bar"></i></div>Live Bandwidth</div>
+      </div>
+      <div style="height:160px"><canvas id="ovBw"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ ISP DETAIL PAGES (populated by JS) ═══ -->
+<div class="page" id="page-airtel"></div>
+<div class="page" id="page-jio"></div>
+<div class="page" id="page-vi"></div>
+<div class="page" id="page-bsnl"></div>
+
+<!-- ═══ PAGE: CHARTS ═══ -->
+<div class="page" id="page-charts">
+  <div class="pg-head">
+    <div class="pg-title"><h2>Charts &amp; Analytics</h2><p>REAL-TIME PERFORMANCE GRAPHS · ALL ISPs</p></div>
+  </div>
+  <div class="g2 mb">
+    <div class="card">
+      <div class="card-head"><div class="card-title"><div class="ico ico-ind"><i class="fa-solid fa-chart-line"></i></div>Latency Trend</div></div>
+      <div style="height:200px"><canvas id="chLat"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div class="card-title"><div class="ico ico-green"><i class="fa-solid fa-chart-area"></i></div>Bandwidth History</div></div>
+      <div style="height:200px"><canvas id="chBw"></canvas></div>
+    </div>
+  </div>
+  <div class="g2 mb">
+    <div class="card">
+      <div class="card-head"><div class="card-title"><div class="ico ico-amber"><i class="fa-solid fa-chart-bar"></i></div>Packet Loss</div></div>
+      <div style="height:200px"><canvas id="chPkt"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div class="card-title"><div class="ico ico-cyan"><i class="fa-solid fa-chart-area"></i></div>Health Score</div></div>
+      <div style="height:200px"><canvas id="chHealth"></canvas></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div class="card-title"><div class="ico ico-violet"><i class="fa-solid fa-chart-pie"></i></div>ISP Radar Comparison</div></div>
+    <div style="height:280px"><canvas id="chRadar"></canvas></div>
+  </div>
+</div>
+
+<!-- ═══ PAGE: AI INTEL ═══ -->
+<div class="page" id="page-ai">
+  <div class="pg-head">
+    <div class="pg-title"><h2>AI Network Intelligence</h2><p>RULE-BASED DIAGNOSTICS · AUTO FAULT ANALYSIS</p></div>
+  </div>
+  <div class="g2 mb">
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title"><div class="ico ico-ind"><i class="fa-solid fa-brain"></i></div>Live Diagnostics</div>
+        <span style="font-family:var(--ff-m);font-size:10px;color:var(--t3)">Auto-refresh every 3s</span>
+      </div>
+      <div id="aiFeed"></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <div class="card">
+        <div class="card-head"><div class="card-title"><div class="ico ico-green"><i class="fa-solid fa-circle-check"></i></div>Health Summary</div></div>
+        <div id="aiSummary"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="card-title"><div class="ico ico-amber"><i class="fa-solid fa-lightbulb"></i></div>Recommendations</div></div>
+        <div id="aiRecs"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title"><div class="ico ico-violet"><i class="fa-solid fa-clock-rotate-left"></i></div>Event Log</div>
+      <button class="btn btn-outline" style="font-size:11px;padding:6px 12px" onclick="clearLog()">
+        <i class="fa-solid fa-trash"></i> Clear
+      </button>
+    </div>
+    <div style="max-height:280px;overflow-y:auto">
+      <table class="tbl">
+        <thead><tr><th>Time</th><th>ISP</th><th>Level</th><th>Message</th></tr></thead>
+        <tbody id="aiLog"><tr><td colspan="4" style="text-align:center;padding:16px;color:var(--t3)">No events yet…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ PAGE: TOPOLOGY ═══ -->
+<div class="page" id="page-topology">
+  <div class="pg-head">
+    <div class="pg-title"><h2>Cisco Network Topology</h2><p>PACKET TRACER · PC → SWITCH → ROUTER → SERVER</p></div>
+  </div>
+  <div class="card mb">
+    <div class="card-head">
+      <div class="card-title"><div class="ico ico-ind"><i class="fa-solid fa-diagram-project"></i></div>Network Diagram</div>
+      <span class="badge online"><span class="dot"></span>All Nodes Active</span>
+    </div>
+    <div class="topo-flow">
+      <div class="topo-node">
+        <div class="topo-box on" style="color:#4ade80"><i class="fa-solid fa-desktop"></i></div>
+        <div class="topo-lbl"><b>PC Client</b>192.168.1.10<br>Win / Linux</div>
+      </div>
+      <div class="topo-conn"><div class="conn-line"></div><div class="conn-proto">FastEth 0/1</div></div>
+      <div class="topo-node">
+        <div class="topo-box on" style="color:var(--sky)"><i class="fa-solid fa-sitemap"></i></div>
+        <div class="topo-lbl"><b>Switch</b>Catalyst 2960<br>VLAN 1</div>
+      </div>
+      <div class="topo-conn"><div class="conn-line"></div><div class="conn-proto">GigEth 0/1</div></div>
+      <div class="topo-node">
+        <div class="topo-box on" style="color:var(--amber)"><i class="fa-solid fa-circle-nodes"></i></div>
+        <div class="topo-lbl"><b>Router</b>Cisco 2911<br>Static Route</div>
+      </div>
+      <div class="topo-conn"><div class="conn-line"></div><div class="conn-proto">Serial DCE</div></div>
+      <div class="topo-node">
+        <div class="topo-box on" style="color:#c084fc"><i class="fa-solid fa-server"></i></div>
+        <div class="topo-lbl"><b>Server</b>192.168.2.2<br>HTTP / ICMP</div>
+      </div>
+    </div>
+    <div class="g4">
+      <div class="card" style="background:var(--surface)"><div class="kpi-lbl">Client Network</div><div style="font-family:var(--ff-h);font-size:16px;color:var(--sky);margin-top:4px">192.168.1.0/24</div></div>
+      <div class="card" style="background:var(--surface)"><div class="kpi-lbl">Server Network</div><div style="font-family:var(--ff-h);font-size:16px;color:var(--violet);margin-top:4px">192.168.2.0/24</div></div>
+      <div class="card" style="background:var(--surface)"><div class="kpi-lbl">Router Interfaces</div><div style="font-family:var(--ff-h);font-size:16px;color:var(--green);margin-top:4px">.1.1 ↔ .2.1</div></div>
+      <div class="card" style="background:var(--surface)"><div class="kpi-lbl">ICMP Test</div><div style="font-family:var(--ff-h);font-size:16px;color:var(--green);margin-top:4px">✓ Pass</div></div>
+    </div>
+  </div>
+  <div class="g2">
+    <div class="card">
+      <div class="card-head"><div class="card-title"><div class="ico ico-amber"><i class="fa-solid fa-circle-nodes"></i></div>Router Config</div></div>
+      <table class="tbl">
+        <thead><tr><th>Interface</th><th>IP Address</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td class="hi">GigabitEth 0/0</td><td class="ok">192.168.1.1</td><td class="ok">Up / Up</td></tr>
+          <tr><td class="hi">GigabitEth 0/1</td><td class="ok">192.168.2.1</td><td class="ok">Up / Up</td></tr>
+          <tr><td class="hi">Static Route</td><td colspan="2">0.0.0.0/0 via both networks</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-head"><div class="card-title"><div class="ico ico-cyan"><i class="fa-solid fa-sitemap"></i></div>Switch Config</div></div>
+      <table class="tbl">
+        <thead><tr><th>Port</th><th>VLAN</th><th>Connected To</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td class="hi">Fa 0/1</td><td>1</td><td>PC Client</td><td class="ok">Connected</td></tr>
+          <tr><td class="hi">Gi 0/1</td><td>1</td><td>Router Gi 0/0</td><td class="ok">Connected</td></tr>
+          <tr><td class="hi">STP Mode</td><td colspan="2">PVST+ Root Bridge</td><td>Forwarding</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ PAGE: ALERTS ═══ -->
+<div class="page" id="page-alerts">
+  <div class="pg-head">
+    <div class="pg-title"><h2>Alerts &amp; Notifications</h2><p>REAL-TIME FAULT DETECTION</p></div>
+    <button class="btn btn-outline" onclick="clearAlerts()"><i class="fa-solid fa-trash"></i> Clear All</button>
+  </div>
+  <div class="g4 mb">
+    <div class="kpi-box"><div class="kpi-ico ico-red"><i class="fa-solid fa-circle-exclamation"></i></div><div><div class="kpi-lbl">Critical</div><div class="kpi-val" id="aCrit">0</div></div></div>
+    <div class="kpi-box"><div class="kpi-ico ico-amber"><i class="fa-solid fa-triangle-exclamation"></i></div><div><div class="kpi-lbl">Warnings</div><div class="kpi-val" id="aWarn">0</div></div></div>
+    <div class="kpi-box"><div class="kpi-ico ico-green"><i class="fa-solid fa-circle-check"></i></div><div><div class="kpi-lbl">Resolved</div><div class="kpi-val" id="aOk">0</div></div></div>
+    <div class="kpi-box"><div class="kpi-ico ico-ind"><i class="fa-solid fa-bell"></i></div><div><div class="kpi-lbl">Total Events</div><div class="kpi-val" id="aTotal">0</div></div></div>
+  </div>
+  <div style="font-family:var(--ff-h);font-size:15px;font-weight:700;margin-bottom:14px;">Active Alerts</div>
+  <div id="activeAlerts" class="mb">
+    <div style="text-align:center;padding:32px;color:var(--t3);font-family:var(--ff-m);font-size:12px">
+      <i class="fa-solid fa-shield-check" style="font-size:28px;display:block;margin-bottom:10px;color:var(--green)"></i>
+      No active alerts — network is healthy
+    </div>
+  </div>
+  <div style="font-family:var(--ff-h);font-size:15px;font-weight:700;margin-bottom:14px;">Event Log</div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <div style="max-height:380px;overflow-y:auto">
+      <table class="tbl">
+        <thead><tr><th>Time</th><th>ISP</th><th>Level</th><th>Event</th></tr></thead>
+        <tbody id="alertLog"><tr><td colspan="4" style="text-align:center;padding:16px;color:var(--t3)">No events yet</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     JAVASCRIPT — CENTRALISED DATA ENGINE
+     All ISP data lives in one object: NETWORK_DATA
+     All pages read from this single source of truth.
+════════════════════════════════════════════════════════════ -->
+<script>
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 1: ISP CONFIGURATION
+   Define each ISP: name, color, base performance values
+────────────────────────────────────────────────────────── */
+const ISP_CONFIG = [
+  { id: 'Airtel', color: '#f87171', sub: 'Bharti Airtel Ltd.',     baseLat: 45,  baseBw: 85,  basePkt: 0.5 },
+  { id: 'Jio',    color: '#60a5fa', sub: 'Reliance Jio Infocomm',  baseLat: 38,  baseBw: 110, basePkt: 0.3 },
+  { id: 'Vi',     color: '#c084fc', sub: 'Vodafone Idea Ltd.',      baseLat: 65,  baseBw: 55,  basePkt: 1.2 },
+  { id: 'BSNL',   color: '#fbbf24', sub: 'Bharat Sanchar Nigam',    baseLat: 90,  baseBw: 35,  basePkt: 2.0 },
+];
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 2: CENTRALISED NETWORK DATA OBJECT
+   This is the SINGLE source of truth for all pages.
+   Structure: NETWORK_DATA[ispId] = { latency, bandwidth, ... }
+────────────────────────────────────────────────────────── */
+const NETWORK_DATA = {};
+
+// Initialise each ISP with starting values
+ISP_CONFIG.forEach(isp => {
+  NETWORK_DATA[isp.id] = {
+    latency_ms:          isp.baseLat,
+    bandwidth_mbps:      isp.baseBw,
+    packet_loss_percent: isp.basePkt,
+    health_score:        0,   // will be calculated
+    status:              'Online',
+    congestion_event:    false,
+    fault_event:         false,
+    prev_status:         'Online',  // track changes for alerts
+  };
+  // Calculate initial health
+  NETWORK_DATA[isp.id].health_score = calcHealth(
+    isp.baseLat, isp.basePkt, isp.baseBw
+  );
+  NETWORK_DATA[isp.id].status = calcStatus(
+    isp.baseLat, isp.basePkt, NETWORK_DATA[isp.id].health_score
+  );
+});
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 3: HEALTH AND STATUS CALCULATION FUNCTIONS
+   These rules ensure data consistency across all pages.
+────────────────────────────────────────────────────────── */
+
+// Health formula:
+//  - Latency weight:     higher latency = lower health
+//  - Packet loss weight: packet loss hurts health a lot
+//  - Bandwidth weight:   low bandwidth reduces health
+function calcHealth(lat, pkt, bw) {
+  // Each metric scored 0–100
+  const latScore  = Math.max(0, 100 - lat  * 0.22);
+  const pktScore  = Math.max(0, 100 - pkt  * 15);
+  const bwScore   = Math.min(100, bw  * 0.8);
+
+  // Weighted average
+  const health = Math.round(latScore * 0.35 + pktScore * 0.40 + bwScore * 0.25);
+  return Math.max(0, Math.min(100, health));
+}
+
+// Status rules:
+//  > 70 health  → Online
+//  40–70 health → Warning (also triggers if latency > 150ms or loss > 5%)
+//  < 40 health  → Critical (also triggers if latency > 300ms or loss > 15%)
+//  packet loss = 100% → Down (complete outage)
+function calcStatus(lat, pkt, health) {
+  if (pkt >= 100)  return 'Down';
+  if (health < 40 || lat >= 300 || pkt >= 15) return 'Critical';
+  if (health < 70 || lat >= 150 || pkt >= 5)  return 'Warning';
+  return 'Online';
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 4: SIMULATION ENGINE
+   updateNetworkData() runs every 3 seconds.
+   It modifies NETWORK_DATA in a realistic way.
+────────────────────────────────────────────────────────── */
+
+// Small random change within a range
+function jitter(val, maxDelta, min, max) {
+  const delta = (Math.random() * maxDelta * 2) - maxDelta;
+  return Math.max(min, Math.min(max, val + delta));
+}
+
+function updateNetworkData() {
+  ISP_CONFIG.forEach(isp => {
+    const d    = NETWORK_DATA[isp.id];
+    const prev = d.status;
+
+    // Save previous status before updating
+    d.prev_status = prev;
+
+    // ── Randomly trigger a FAULT EVENT (5% chance) ──
+    if (Math.random() < 0.05) {
+      d.fault_event       = true;
+      d.latency_ms        = isp.baseLat * (4 + Math.random() * 3);   // big spike
+      d.packet_loss_percent = 20 + Math.random() * 60;               // heavy loss
+      d.bandwidth_mbps    = isp.baseBw * 0.1;                        // near zero
+    }
+    // ── Randomly trigger CONGESTION (10% chance) ──
+    else if (Math.random() < 0.10) {
+      d.congestion_event  = true;
+      d.fault_event       = false;
+      d.latency_ms        = jitter(d.latency_ms, 80, isp.baseLat, 400);
+      d.packet_loss_percent = jitter(d.packet_loss_percent, 5, 2, 20);
+      d.bandwidth_mbps    = jitter(d.bandwidth_mbps, 20, isp.baseBw * 0.3, isp.baseBw);
+    }
+    // ── Normal steady-state operation ──
+    else {
+      d.fault_event      = false;
+      d.congestion_event = false;
+      // Drift slowly back toward base values (recovery)
+      d.latency_ms        = jitter(d.latency_ms * 0.9 + isp.baseLat * 0.1, 8, isp.baseLat * 0.7, isp.baseLat * 1.5);
+      d.packet_loss_percent = jitter(d.packet_loss_percent * 0.8 + isp.basePkt * 0.2, 0.3, 0, isp.basePkt * 3);
+      d.bandwidth_mbps    = jitter(d.bandwidth_mbps * 0.9 + isp.baseBw * 0.1, 5, isp.baseBw * 0.6, isp.baseBw * 1.2);
+    }
+
+    // ── IMPORTANT: If packet loss is very high → bandwidth must be near 0 ──
+    if (d.packet_loss_percent >= 80) {
+      d.bandwidth_mbps = Math.max(0, d.bandwidth_mbps * 0.05);
+    } else if (d.packet_loss_percent >= 40) {
+      d.bandwidth_mbps = d.bandwidth_mbps * 0.3;
+    }
+
+    // Round values neatly
+    d.latency_ms          = Math.round(d.latency_ms * 10) / 10;
+    d.packet_loss_percent = Math.round(d.packet_loss_percent * 100) / 100;
+    d.bandwidth_mbps      = Math.round(d.bandwidth_mbps * 10) / 10;
+
+    // Recalculate health and status using the formula
+    d.health_score = calcHealth(d.latency_ms, d.packet_loss_percent, d.bandwidth_mbps);
+    d.status       = calcStatus(d.latency_ms, d.packet_loss_percent, d.health_score);
+
+    // Check if status changed → trigger alert
+    if (d.status !== d.prev_status) {
+      handleStatusChange(isp.id, d.prev_status, d.status, d);
+    }
+  });
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 5: ALERTS & LOGS SYSTEM
+   Alert lifecycle: NEW → ACTIVE → RESOLVED
+   Avoids duplicate alerts for same ISP
+────────────────────────────────────────────────────────── */
+
+const ALERTS_STATE = {
+  active:  [],     // currently active alerts
+  log:     [],     // all events (history)
+  counts:  { c: 0, w: 0, o: 0 },
+  // Track current alert level per ISP to avoid duplicates
+  current: {}
+};
+
+function handleStatusChange(ispId, prevStatus, newStatus, d) {
+  const prevLvl = statusToLevel(prevStatus);
+  const newLvl  = statusToLevel(newStatus);
+
+  // Same level → no new alert needed
+  if (prevLvl === newLvl) return;
+
+  let msg = '';
+  if (newLvl === 'crit') {
+    msg = `${ispId}: CRITICAL — latency ${d.latency_ms}ms, loss ${d.packet_loss_percent}%. Escalate to NOC L2.`;
+    ALERTS_STATE.counts.c++;
+    toast(msg, 'crit');
+  } else if (newLvl === 'warn') {
+    msg = `${ispId}: Warning — network degraded. Latency ${d.latency_ms}ms.`;
+    ALERTS_STATE.counts.w++;
+    toast(msg, 'warn');
+  } else {
+    msg = `${ispId}: Restored to Online — health ${d.health_score}/100.`;
+    ALERTS_STATE.counts.o++;
+    // Remove old active alert for this ISP
+    ALERTS_STATE.active = ALERTS_STATE.active.filter(a => a.isp !== ispId);
+    toast(msg, 'ok');
+  }
+
+  // Log every event
+  ALERTS_STATE.log.unshift({ ts: now12(), isp: ispId, lvl: newLvl, msg });
+  if (ALERTS_STATE.log.length > 100) ALERTS_STATE.log.pop();
+
+  // Add to active if not ok
+  if (newLvl !== 'ok') {
+    // Remove previous alert for this ISP (avoid duplicates)
+    ALERTS_STATE.active = ALERTS_STATE.active.filter(a => a.isp !== ispId);
+    ALERTS_STATE.active.unshift({ ts: now12(), isp: ispId, lvl: newLvl, msg });
+  }
+
+  ALERTS_STATE.current[ispId] = newLvl;
+  renderAlerts();
+}
+
+function statusToLevel(status) {
+  if (status === 'Critical' || status === 'Down') return 'crit';
+  if (status === 'Warning') return 'warn';
+  return 'ok';
+}
+
+function clearAlerts() {
+  ALERTS_STATE.active = [];
+  ALERTS_STATE.counts = { c: 0, w: 0, o: 0 };
+  renderAlerts();
+  toast('All alerts cleared', 'ok');
+}
+
+function clearLog() {
+  ALERTS_STATE.log = [];
+  document.getElementById('aiLog').innerHTML =
+    '<tr><td colspan="4" style="text-align:center;padding:16px;color:var(--t3)">Log cleared</td></tr>';
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 6: HISTORY FOR CHARTS
+   Keep last 20 data points per ISP per metric
+────────────────────────────────────────────────────────── */
+const MAX_HIST = 20;
+const HIST = {
+  labels: [],
+  lat:    {}, bw: {}, pkt: {}, health: {}
+};
+ISP_CONFIG.forEach(isp => {
+  HIST.lat[isp.id]    = [];
+  HIST.bw[isp.id]     = [];
+  HIST.pkt[isp.id]    = [];
+  HIST.health[isp.id] = [];
+});
+
+function pushHistory() {
+  const label = now12();
+  if (HIST.labels.length >= MAX_HIST) HIST.labels.shift();
+  HIST.labels.push(label);
+
+  ISP_CONFIG.forEach(isp => {
+    const d = NETWORK_DATA[isp.id];
+    const push = (arr, val) => { if (arr.length >= MAX_HIST) arr.shift(); arr.push(val); };
+    push(HIST.lat[isp.id],    d.latency_ms);
+    push(HIST.bw[isp.id],     d.bandwidth_mbps);
+    push(HIST.pkt[isp.id],    d.packet_loss_percent);
+    push(HIST.health[isp.id], d.health_score);
+  });
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 7: COLOUR HELPER FUNCTIONS
+   Consistent colours across all pages for OK/Warn/Critical
+────────────────────────────────────────────────────────── */
+const latCol  = v => v < 150 ? '#10b981' : v < 300 ? '#f59e0b' : '#ef4444';
+const pktCol  = v => v < 5   ? '#10b981' : v < 15  ? '#f59e0b' : '#ef4444';
+const bwCol   = v => v > 50  ? '#10b981' : v > 20  ? '#f59e0b' : '#ef4444';
+const hCol    = v => v >= 70 ? '#10b981' : v >= 40  ? '#f59e0b' : '#ef4444';
+const stClass = s => s === 'Online' ? 'online' : s === 'Warning' ? 'warning' : 'critical';
+const now12   = () => new Date().toLocaleTimeString('en-IN', { hour12: false });
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 8: CHART.JS SETUP
+   All charts share the same base config and read from HIST
+────────────────────────────────────────────────────────── */
+const CHART_DEFAULTS = {
+  responsive: true, maintainAspectRatio: false,
+  animation:  { duration: 350 },
+  plugins: {
+    legend:  { labels: { color:'#8b9cc0', font:{ family:'IBM Plex Mono', size:10 }, boxWidth:12, padding:12 } },
+    tooltip: { backgroundColor:'rgba(13,24,40,.97)', borderColor:'rgba(255,255,255,.07)', borderWidth:1, titleColor:'#eef2ff', bodyColor:'#8b9cc0', titleFont:{family:'IBM Plex Mono',size:10}, bodyFont:{family:'IBM Plex Mono',size:10}, padding:10 }
+  },
+  scales: {
+    x: { grid:{ color:'rgba(255,255,255,.025)' }, ticks:{ color:'#3d4f68', font:{family:'IBM Plex Mono',size:9}, maxTicksLimit:6 } },
+    y: { grid:{ color:'rgba(255,255,255,.025)' }, ticks:{ color:'#3d4f68', font:{family:'IBM Plex Mono',size:9} } }
+  }
+};
+
+// Build a line dataset for one ISP
+function makeLineDS(isp, fill = false) {
+  return {
+    label: isp.id, data: [], borderColor: isp.color,
+    backgroundColor: isp.color + '18', borderWidth: 2,
+    pointRadius: 2, tension: 0.42, fill
+  };
+}
+
+// Build a chart safely (canvas might not exist yet)
+function makeChart(canvasId, type, datasets, extraOpts = {}) {
+  const el = document.getElementById(canvasId);
+  if (!el) return null;
+  const opts = JSON.parse(JSON.stringify(CHART_DEFAULTS));
+  Object.assign(opts, extraOpts);
+  if (extraOpts.plugins) Object.assign(opts.plugins, extraOpts.plugins);
+  if (extraOpts.scales)  Object.assign(opts.scales,  extraOpts.scales);
+  return new Chart(el.getContext('2d'), { type, data: { labels: [], datasets }, options: opts });
+}
+
+// Overview: latency line chart
+const OV_LAT = makeChart('ovLat', 'line', ISP_CONFIG.map(i => makeLineDS(i)));
+
+// Overview: bandwidth bar chart
+const OV_BW = makeChart('ovBw', 'bar', [{
+  label: 'Bandwidth Mbps', data: [],
+  backgroundColor: ISP_CONFIG.map(i => i.color + 'aa'),
+  borderColor:     ISP_CONFIG.map(i => i.color),
+  borderWidth: 1.5, borderRadius: 5
+}], { plugins: { legend: { display: false } } });
+
+// Charts page
+const CH_LAT    = makeChart('chLat',    'line', ISP_CONFIG.map(i => makeLineDS(i)));
+const CH_BW     = makeChart('chBw',     'line', ISP_CONFIG.map(i => ({ ...makeLineDS(i, true), backgroundColor: i.color + '14' })));
+const CH_PKT    = makeChart('chPkt',    'line', ISP_CONFIG.map(i => makeLineDS(i)));
+const CH_HEALTH = makeChart('chHealth', 'line', ISP_CONFIG.map(i => makeLineDS(i)), { scales: { ...CHART_DEFAULTS.scales, y: { ...CHART_DEFAULTS.scales.y, min: 0, max: 100 } } });
+
+// Radar chart
+const CH_RADAR = (() => {
+  const el = document.getElementById('chRadar');
+  if (!el) return null;
+  return new Chart(el.getContext('2d'), {
+    type: 'radar',
+    data: {
+      labels: ['Latency Score', 'Low Packet Loss', 'Bandwidth', 'Health'],
+      datasets: ISP_CONFIG.map(isp => ({
+        label: isp.id, data: [50, 50, 50, 50],
+        borderColor: isp.color, backgroundColor: isp.color + '22',
+        borderWidth: 2, pointRadius: 3
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: { duration: 350 },
+      plugins: { legend: CHART_DEFAULTS.plugins.legend, tooltip: CHART_DEFAULTS.plugins.tooltip },
+      scales: {
+        r: {
+          angleLines:  { color: 'rgba(255,255,255,.06)' },
+          grid:        { color: 'rgba(255,255,255,.06)' },
+          pointLabels: { color: '#8b9cc0', font: { family: 'IBM Plex Mono', size: 10 } },
+          ticks:       { color: '#3d4f68', backdropColor: 'transparent' },
+          min: 0, max: 100
+        }
+      }
+    }
+  });
+})();
+
+// Per-ISP detail page charts (created lazily when page loads)
+const ISP_CHARTS = {};
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 9: UPDATE ALL CHARTS
+   Called on every tick. Reads from centralised HIST object.
+────────────────────────────────────────────────────────── */
+function updateAllCharts() {
+  const labels = [...HIST.labels];
+
+  // Overview latency line
+  if (OV_LAT) {
+    OV_LAT.data.labels = labels;
+    ISP_CONFIG.forEach((isp, i) => { OV_LAT.data.datasets[i].data = [...HIST.lat[isp.id]]; });
+    OV_LAT.update('none');
+  }
+
+  // Overview bandwidth bar (one bar per ISP — current value)
+  if (OV_BW) {
+    OV_BW.data.labels = ISP_CONFIG.map(i => i.id);
+    OV_BW.data.datasets[0].data = ISP_CONFIG.map(i => NETWORK_DATA[i.id].bandwidth_mbps);
+    OV_BW.update();
+  }
+
+  // Charts page — all trend lines
+  [[CH_LAT, 'lat'], [CH_BW, 'bw'], [CH_PKT, 'pkt'], [CH_HEALTH, 'health']].forEach(([ch, key]) => {
+    if (!ch) return;
+    ch.data.labels = labels;
+    ISP_CONFIG.forEach((isp, i) => { ch.data.datasets[i].data = [...HIST[key][isp.id]]; });
+    ch.update('none');
+  });
+
+  // Radar chart — normalise each metric to 0–100
+  if (CH_RADAR) {
+    ISP_CONFIG.forEach((isp, i) => {
+      const d = NETWORK_DATA[isp.id];
+      CH_RADAR.data.datasets[i].data = [
+        Math.max(0, 100 - d.latency_ms * 0.22),          // latency score
+        Math.max(0, 100 - d.packet_loss_percent * 15),   // packet loss score
+        Math.min(100, d.bandwidth_mbps * 0.8),           // bandwidth score
+        d.health_score                                   // health
+      ];
+    });
+    CH_RADAR.update('none');
+  }
+
+  // Per-ISP detail charts
+  ISP_CONFIG.forEach(isp => {
+    const ch = ISP_CHARTS[isp.id];
+    if (!ch) return;
+    Object.entries({ lat: 'lat', bw: 'bw', pkt: 'pkt', health: 'health' }).forEach(([key, histKey]) => {
+      if (!ch[key]) return;
+      ch[key].data.labels           = labels;
+      ch[key].data.datasets[0].data = [...HIST[histKey][isp.id]];
+      ch[key].update('none');
+    });
+  });
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 10: RENDER OVERVIEW PAGE
+   Reads from NETWORK_DATA — never generates random data here
+────────────────────────────────────────────────────────── */
+function renderOverview() {
+  const all = ISP_CONFIG.map(i => NETWORK_DATA[i.id]);
+  const avg = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+
+  const avgLat   = avg(all.map(d => d.latency_ms)).toFixed(1);
+  const totalBw  = all.reduce((a, d) => a + d.bandwidth_mbps, 0).toFixed(0);
+  const avgH     = Math.round(avg(all.map(d => d.health_score)));
+  const numCrit  = all.filter(d => d.status === 'Critical' || d.status === 'Down').length;
+  const avgPkt   = avg(all.map(d => d.packet_loss_percent)).toFixed(2);
+
+  setEl('kLat',    avgLat + ' ms');
+  setEl('kBw',     totalBw + ' Mbps');
+  setEl('kHealth', avgH + '/100');
+  setEl('kCrit',   numCrit);
+  setEl('kPkt',    avgPkt + '%');
+
+  // Network status badge
+  const ns = document.getElementById('netStatus');
+  if (ns) {
+    if (numCrit > 0) { ns.className = 'badge critical'; ns.innerHTML = '<span class="dot"></span>Network Critical'; }
+    else { ns.className = 'badge online'; ns.innerHTML = '<span class="dot"></span>Network Online'; }
+  }
+
+  // ISP Table
+  setEl('ovTable', ISP_CONFIG.map(isp => {
+    const d = NETWORK_DATA[isp.id];
+    return `<tr>
+      <td class="hi"><span style="display:inline-flex;align-items:center;gap:8px">
+        <span style="width:9px;height:9px;border-radius:50%;background:${isp.color};display:inline-block"></span>
+        ${isp.id}
+      </span></td>
+      <td><span class="badge ${stClass(d.status)}"><span class="dot"></span>${d.status}</span></td>
+      <td style="color:${latCol(d.latency_ms)}">${d.latency_ms} ms</td>
+      <td style="color:${pktCol(d.packet_loss_percent)}">${d.packet_loss_percent}%</td>
+      <td style="color:${bwCol(d.bandwidth_mbps)}">${d.bandwidth_mbps} Mbps</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div style="width:50px;height:5px;background:rgba(255,255,255,.06);border-radius:3px;overflow:hidden">
+            <div style="width:${d.health_score}%;height:100%;background:${hCol(d.health_score)};border-radius:3px;transition:width .6s"></div>
+          </div>
+          <span style="color:${hCol(d.health_score)}">${d.health_score}/100</span>
+        </div>
+      </td>
+      <td><button class="btn btn-outline" style="font-size:10px;padding:5px 10px" onclick="nav('${isp.id.toLowerCase()}')">
+        <i class="fa-solid fa-arrow-right"></i>
+      </button></td>
+    </tr>`;
+  }).join(''));
+
+  // Health Rings (SVG donuts)
+  setEl('healthRings', ISP_CONFIG.map(isp => {
+    const d = NETWORK_DATA[isp.id];
+    const h = d.health_score;
+    const r = 38, circ = 2 * Math.PI * r;
+    const offset = circ * (1 - h / 100);
+    const col = hCol(h);
+    return `<div class="card" style="text-align:center;padding:20px 14px">
+      <svg width="90" height="90" style="transform:rotate(-90deg)">
+        <circle cx="45" cy="45" r="${r}" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="7"/>
+        <circle cx="45" cy="45" r="${r}" fill="none" stroke="${col}" stroke-width="7"
+          stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"
+          style="transition:stroke-dashoffset .7s cubic-bezier(.4,0,.2,1)"/>
+        <text x="45" y="45" text-anchor="middle" dominant-baseline="middle"
+          font-family="Syne" font-size="18" font-weight="700" fill="${col}"
+          style="transform:rotate(90deg);transform-origin:45px 45px">${h}</text>
+      </svg>
+      <div style="font-family:var(--ff-h);font-size:13px;font-weight:700;margin-top:6px">${isp.id}</div>
+      <div style="font-family:var(--ff-m);font-size:9px;color:var(--t3);margin-top:2px">${isp.sub}</div>
+      <span class="badge ${stClass(d.status)}" style="margin-top:8px;font-size:9px">
+        <span class="dot"></span>${d.status}
+      </span>
+    </div>`;
+  }).join(''));
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 11: BUILD ISP DETAIL PAGES
+   Builds HTML once, then only updates values on next ticks.
+────────────────────────────────────────────────────────── */
+function buildISPPage(ispId) {
+  const isp = ISP_CONFIG.find(x => x.id === ispId);
+  if (!isp) return;
+  const pg = document.getElementById('page-' + ispId.toLowerCase());
+  if (!pg) return;
+  const d  = NETWORK_DATA[ispId];
+
+  // Build HTML structure once
+  if (!pg.dataset.built) {
+    pg.dataset.built = '1';
+    pg.innerHTML = `
+    <div class="pg-head">
+      <div style="display:flex;align-items:center;gap:14px">
+        <div style="width:52px;height:52px;border-radius:10px;background:linear-gradient(135deg,${isp.color}cc,${isp.color}44);display:flex;align-items:center;justify-content:center;font-family:var(--ff-h);font-size:14px;font-weight:800;color:#fff">${isp.id}</div>
+        <div>
+          <h2 style="font-family:var(--ff-h);font-size:22px;font-weight:800">${isp.id} Network</h2>
+          <p style="font-family:var(--ff-m);font-size:10px;color:var(--t3);margin-top:3px">${isp.sub.toUpperCase()}</p>
+        </div>
+      </div>
+      <span class="badge online" id="ispBadge-${ispId}"><span class="dot"></span>Online</span>
+    </div>
+
+    <div class="kpi-grid g4 mb">
+      <div class="kpi-box">
+        <div class="kpi-ico" style="background:${isp.color}22;color:${isp.color}"><i class="fa-solid fa-clock"></i></div>
+        <div><div class="kpi-lbl">Latency</div><div class="kpi-val" id="ispLat-${ispId}">—</div><div class="kpi-sub">ms</div></div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-ico ico-red"><i class="fa-solid fa-droplet-slash"></i></div>
+        <div><div class="kpi-lbl">Packet Loss</div><div class="kpi-val" id="ispPkt-${ispId}">—</div><div class="kpi-sub">%</div></div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-ico ico-green"><i class="fa-solid fa-network-wired"></i></div>
+        <div><div class="kpi-lbl">Bandwidth</div><div class="kpi-val" id="ispBw-${ispId}">—</div><div class="kpi-sub">Mbps</div></div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-ico ico-cyan"><i class="fa-solid fa-heart-pulse"></i></div>
+        <div><div class="kpi-lbl">Health</div><div class="kpi-val" id="ispHs-${ispId}">—</div><div class="kpi-sub">/100</div></div>
+      </div>
+    </div>
+
+    <div class="g2 mb">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <div class="ico" style="background:${isp.color}22;color:${isp.color}"><i class="fa-solid fa-tower-broadcast"></i></div>
+            Signal Status
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:20px">
+          <div class="tower-stage">
+            <div class="s-arc" style="--arc-c:${isp.color}"></div>
+            <div class="s-arc" style="--arc-c:${isp.color}"></div>
+            <div class="s-arc" style="--arc-c:${isp.color}"></div>
+            <div class="s-arc" style="--arc-c:${isp.color}"></div>
+            <svg width="40" height="78" viewBox="0 0 40 78" fill="none">
+              <line x1="20" y1="5"  x2="4"  y2="72" stroke="${isp.color}" stroke-width="2" opacity=".7"/>
+              <line x1="20" y1="5"  x2="36" y2="72" stroke="${isp.color}" stroke-width="2" opacity=".7"/>
+              <line x1="8"  y1="26" x2="32" y2="26" stroke="${isp.color}" stroke-width="1.2" opacity=".4"/>
+              <line x1="6"  y1="46" x2="34" y2="46" stroke="${isp.color}" stroke-width="1.2" opacity=".4"/>
+              <line x1="20" y1="0"  x2="20" y2="8"  stroke="${isp.color}" stroke-width="3" opacity=".9"/>
+              <circle cx="20" cy="1" r="3" fill="${isp.color}">
+                <animate attributeName="opacity" values="1;0.1;1" dur="1.4s" repeatCount="indefinite"/>
+              </circle>
+              <rect x="2" y="72" width="36" height="5" rx="2" fill="${isp.color}" opacity=".2"/>
+            </svg>
+          </div>
+          <div style="flex:1">
+            <div class="hbar-row">
+              <span class="hbar-lbl">Health Index</span>
+              <span class="hbar-pct" id="ispHPct-${ispId}" style="color:var(--green)">—</span>
+            </div>
+            <div class="hbar-track">
+              <div class="hbar-fill" id="ispHBar-${ispId}" style="width:0%;background:var(--green)"></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:7px;font-family:var(--ff-m);font-size:11px">
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--t3)">Congestion</span>
+                <span id="ispCong-${ispId}">—</span>
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--t3)">Fault Event</span>
+                <span id="ispFault-${ispId}">—</span>
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--t3)">Last Update</span>
+                <span id="ispTs-${ispId}" style="color:var(--t2)">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title"><div class="ico ico-ind"><i class="fa-solid fa-chart-line"></i></div>Latency Trend</div>
+        </div>
+        <div style="height:180px"><canvas id="ispChLat-${ispId}"></canvas></div>
+      </div>
+    </div>
+
+    <div class="g3 mb">
+      <div class="card">
+        <div class="card-head"><div class="card-title"><div class="ico ico-green"><i class="fa-solid fa-chart-area"></i></div>Bandwidth</div></div>
+        <div style="height:140px"><canvas id="ispChBw-${ispId}"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="card-title"><div class="ico ico-amber"><i class="fa-solid fa-chart-bar"></i></div>Packet Loss</div></div>
+        <div style="height:140px"><canvas id="ispChPkt-${ispId}"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="card-title"><div class="ico ico-cyan"><i class="fa-solid fa-chart-area"></i></div>Health Score</div></div>
+        <div style="height:140px"><canvas id="ispChH-${ispId}"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title"><div class="ico ico-violet"><i class="fa-solid fa-brain"></i></div>AI Diagnostics</div>
+      </div>
+      <div id="ispAI-${ispId}"></div>
+    </div>`;
+
+    // Create per-ISP charts (lazy, after DOM is built)
+    setTimeout(() => {
+      ISP_CHARTS[ispId] = {
+        lat: makeChart(`ispChLat-${ispId}`, 'line', [{
+          label: 'Latency ms', data: [], borderColor: isp.color,
+          backgroundColor: isp.color + '18', borderWidth: 2, pointRadius: 2, tension: .42
+        }]),
+        bw: makeChart(`ispChBw-${ispId}`, 'line', [{
+          label: 'Mbps', data: [], borderColor: isp.color,
+          backgroundColor: isp.color + '14', borderWidth: 2, pointRadius: 0, tension: .42, fill: true
+        }]),
+        pkt: makeChart(`ispChPkt-${ispId}`, 'line', [{
+          label: 'Loss %', data: [], borderColor: isp.color,
+          backgroundColor: isp.color + '14', borderWidth: 2, pointRadius: 2, tension: .42
+        }]),
+        health: makeChart(`ispChH-${ispId}`, 'line', [{
+          label: 'Health', data: [], borderColor: isp.color,
+          backgroundColor: isp.color + '14', borderWidth: 2, pointRadius: 0, tension: .42, fill: true
+        }], { scales: { ...CHART_DEFAULTS.scales, y: { ...CHART_DEFAULTS.scales.y, min: 0, max: 100 } } }),
+      };
+    }, 50);
+  }
+
+  // Update values every tick
+  const d2 = NETWORK_DATA[ispId];
+  const badge = document.getElementById(`ispBadge-${ispId}`);
+  if (badge) { badge.className = `badge ${stClass(d2.status)}`; badge.innerHTML = `<span class="dot"></span>${d2.status}`; }
+
+  setElC(`ispLat-${ispId}`,  d2.latency_ms + ' ms', latCol(d2.latency_ms));
+  setElC(`ispPkt-${ispId}`,  d2.packet_loss_percent + '%', pktCol(d2.packet_loss_percent));
+  setElC(`ispBw-${ispId}`,   d2.bandwidth_mbps + ' Mbps', bwCol(d2.bandwidth_mbps));
+  setElC(`ispHs-${ispId}`,   d2.health_score + '/100', hCol(d2.health_score));
+
+  const hbar = document.getElementById(`ispHBar-${ispId}`);
+  if (hbar) { hbar.style.width = d2.health_score + '%'; hbar.style.background = hCol(d2.health_score); }
+  const hpct = document.getElementById(`ispHPct-${ispId}`);
+  if (hpct) { hpct.textContent = d2.health_score + '%'; hpct.style.color = hCol(d2.health_score); }
+
+  const congEl  = document.getElementById(`ispCong-${ispId}`);
+  const faultEl = document.getElementById(`ispFault-${ispId}`);
+  if (congEl)  congEl.innerHTML  = d2.congestion_event ? '<span style="color:var(--amber)">Active ⚠</span>' : '<span style="color:var(--green)">None</span>';
+  if (faultEl) faultEl.innerHTML = d2.fault_event      ? '<span style="color:var(--red)">Fault ✗</span>'   : '<span style="color:var(--green)">None</span>';
+  setEl(`ispTs-${ispId}`, now12());
+
+  // AI diagnosis for this ISP
+  const ins = getInsight(ispId, d2);
+  setEl(`ispAI-${ispId}`, `
+    <div class="ai-item ${ins.type}">
+      <div class="ai-ico-w"><i class="fa-solid ${ins.icon}"></i></div>
+      <div>
+        <div class="ai-title">${ins.title}</div>
+        <div class="ai-msg">${ins.msg}</div>
+        <div class="ai-ts">${now12()}</div>
+      </div>
+    </div>`);
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 12: AI INSIGHT GENERATOR
+   Rule-based diagnosis. No randomness — reads real data.
+────────────────────────────────────────────────────────── */
+function getInsight(ispId, d) {
+  if (!d) return { type: 'ok', icon: 'fa-spinner fa-spin', title: `${ispId} — Loading`, msg: 'Waiting for data…' };
+
+  const { latency_ms: lat, packet_loss_percent: pkt, bandwidth_mbps: bw, health_score: h, status, fault_event, congestion_event } = d;
+
+  // Rule 1: Fault event (hardware or link failure)
+  if (fault_event || status === 'Down') {
+    return { type: 'crit', icon: 'fa-circle-exclamation',
+      title: `${ispId} — Fault Detected`,
+      msg:   `Latency ${lat}ms, packet loss ${pkt}%. Possible link fault or outage. Escalate to NOC L2 immediately.` };
+  }
+
+  // Rule 2: Critical status checks
+  if (status === 'Critical') {
+    if (lat >= 300) return { type: 'crit', icon: 'fa-circle-exclamation',
+      title: `${ispId} — Critical Latency`,
+      msg:   `${lat}ms detected. Possible routing issue or backbone saturation. Check BGP tables.` };
+    if (pkt >= 15) return { type: 'crit', icon: 'fa-circle-exclamation',
+      title: `${ispId} — Critical Packet Loss`,
+      msg:   `${pkt}% packet loss. BGP fault or severe congestion on peering links. Reroute traffic.` };
+    return { type: 'crit', icon: 'fa-circle-exclamation',
+      title: `${ispId} — Health Critical`,
+      msg:   `Health score ${h}/100. Multiple metrics degraded. Immediate inspection required.` };
+  }
+
+  // Rule 3: Warning status checks
+  if (status === 'Warning') {
+    if (congestion_event) return { type: 'warn', icon: 'fa-triangle-exclamation',
+      title: `${ispId} — Network Congestion`,
+      msg:   `Latency ${lat}ms, loss ${pkt}%. Peak-hour congestion detected. Monitor for further degradation.` };
+    if (pkt >= 5) return { type: 'warn', icon: 'fa-triangle-exclamation',
+      title: `${ispId} — Elevated Packet Loss`,
+      msg:   `${pkt}% loss is above normal. Monitor peering links. Consider traffic shaping.` };
+    if (lat >= 150) return { type: 'warn', icon: 'fa-triangle-exclamation',
+      title: `${ispId} — High Latency`,
+      msg:   `${lat}ms latency. Consider traffic rerouting. Check backbone path.` };
+    if (bw < 20) return { type: 'warn', icon: 'fa-triangle-exclamation',
+      title: `${ispId} — Low Bandwidth`,
+      msg:   `Only ${bw}Mbps available. Capacity issue detected. Check utilisation.` };
+    return { type: 'warn', icon: 'fa-triangle-exclamation',
+      title: `${ispId} — Warning`,
+      msg:   `Performance below SLA threshold. Health ${h}/100. Monitor closely.` };
+  }
+
+  // Rule 4: All good
+  return { type: 'ok', icon: 'fa-circle-check',
+    title: `${ispId} — Stable`,
+    msg:   `Latency ${lat}ms · Loss ${pkt}% · Bandwidth ${bw}Mbps · Health ${h}/100. All metrics within SLA.` };
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 13: RENDER AI PAGE
+────────────────────────────────────────────────────────── */
+function renderAI() {
+  // Live diagnostics feed
+  setEl('aiFeed', ISP_CONFIG.map(isp => {
+    const d   = NETWORK_DATA[isp.id];
+    const ins = getInsight(isp.id, d);
+    return `<div class="ai-item ${ins.type}">
+      <div class="ai-ico-w"><i class="fa-solid ${ins.icon}"></i></div>
+      <div>
+        <div class="ai-title">${ins.title}</div>
+        <div class="ai-msg">${ins.msg}</div>
+        <div class="ai-ts">${now12()}</div>
+      </div>
+    </div>`;
+  }).join(''));
+
+  // Health summary bars
+  setEl('aiSummary', ISP_CONFIG.map(isp => {
+    const d = NETWORK_DATA[isp.id];
+    return `<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--rim)">
+      <div style="display:flex;align-items:center;gap:9px">
+        <span style="width:9px;height:9px;border-radius:50%;background:${isp.color};display:inline-block"></span>
+        <span style="font-size:13px;font-weight:600">${isp.id}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="width:80px;height:5px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden">
+          <div style="width:${d.health_score}%;height:100%;background:${hCol(d.health_score)};border-radius:3px;transition:width .6s"></div>
+        </div>
+        <span style="font-family:var(--ff-m);font-size:11px;color:${hCol(d.health_score)};min-width:32px">${d.health_score}%</span>
+        <span class="badge ${stClass(d.status)}" style="font-size:9px;padding:3px 8px">
+          <span class="dot"></span>${d.status}
+        </span>
+      </div>
+    </div>`;
+  }).join(''));
+
+  // Recommendations
+  setEl('aiRecs', ISP_CONFIG.map(isp => {
+    const d   = NETWORK_DATA[isp.id];
+    const ins = getInsight(isp.id, d);
+    const col = ins.type === 'crit' ? 'var(--red)' : ins.type === 'warn' ? 'var(--amber)' : 'var(--green)';
+    const rec = d.status === 'Online'   ? 'No action required. SLA maintained.' :
+                d.status === 'Warning'  ? 'Monitor peering links and traffic patterns.' :
+                                          'Escalate to NOC L2. Consider failover route.';
+    return `<div style="display:flex;align-items:flex-start;gap:10px;padding:9px 11px;background:var(--surface);border-radius:var(--r-sm);border-left:3px solid ${col};margin-bottom:8px">
+      <i class="fa-solid ${ins.icon}" style="color:${col};font-size:12px;margin-top:1px;flex-shrink:0"></i>
+      <span style="font-family:var(--ff-m);font-size:11px;color:var(--t2)">${isp.id}: ${rec}</span>
+    </div>`;
+  }).join(''));
+
+  // Event log
+  if (ALERTS_STATE.log.length > 0) {
+    setEl('aiLog', ALERTS_STATE.log.slice(0, 60).map(e =>
+      `<tr>
+        <td>${e.ts}</td>
+        <td class="hi">${e.isp}</td>
+        <td style="color:${e.lvl === 'crit' ? 'var(--red)' : e.lvl === 'warn' ? 'var(--amber)' : 'var(--green)'}">${e.lvl.toUpperCase()}</td>
+        <td>${e.msg}</td>
+      </tr>`
+    ).join(''));
+  }
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 14: RENDER ALERTS PAGE
+────────────────────────────────────────────────────────── */
+function renderAlerts() {
+  const active = ALERTS_STATE.active;
+  const total  = ALERTS_STATE.log.length;
+
+  setEl('aCrit',  ALERTS_STATE.counts.c);
+  setEl('aWarn',  ALERTS_STATE.counts.w);
+  setEl('aOk',    ALERTS_STATE.counts.o);
+  setEl('aTotal', total);
+
+  // Alert badge in navbar
+  const badge = document.getElementById('alertBadge');
+  if (badge) badge.textContent = active.length;
+
+  // Active alerts section
+  if (active.length === 0) {
+    setEl('activeAlerts', `
+      <div style="text-align:center;padding:32px;color:var(--t3);font-family:var(--ff-m);font-size:12px">
+        <i class="fa-solid fa-shield-check" style="font-size:28px;display:block;margin-bottom:10px;color:var(--green)"></i>
+        No active alerts — all ISPs within SLA
+      </div>`);
+  } else {
+    setEl('activeAlerts', active.slice(0, 10).map(a => {
+      const isC = a.lvl === 'crit';
+      return `<div class="alert-card ${a.lvl === 'crit' ? 'crit' : 'warn'}">
+        <i class="fa-solid ${isC ? 'fa-circle-exclamation' : 'fa-triangle-exclamation'} alert-icon"></i>
+        <div class="alert-body">
+          <h4>${a.isp} — ${a.lvl.toUpperCase()}</h4>
+          <p>${a.msg}</p>
+          <div class="alert-meta">${a.ts}</div>
+        </div>
+      </div>`;
+    }).join(''));
+  }
+
+  // Event log table
+  if (ALERTS_STATE.log.length > 0) {
+    setEl('alertLog', ALERTS_STATE.log.slice(0, 50).map(a =>
+      `<tr>
+        <td>${a.ts}</td>
+        <td class="hi">${a.isp}</td>
+        <td style="color:${a.lvl === 'crit' ? 'var(--red)' : a.lvl === 'warn' ? 'var(--amber)' : 'var(--green)'}">${a.lvl.toUpperCase()}</td>
+        <td>${a.msg}</td>
+      </tr>`
+    ).join(''));
+  }
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 15: NAVIGATION
+────────────────────────────────────────────────────────── */
+function nav(pageId) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+
+  const pg  = document.getElementById('page-' + pageId);
+  const tab = document.querySelector(`[data-page="${pageId}"]`);
+  if (pg)  pg.classList.add('active');
+  if (tab) tab.classList.add('active');
+
+  // If ISP page — build it (first time) or just update values
+  const isp = ISP_CONFIG.find(x => x.id.toLowerCase() === pageId);
+  if (isp) buildISPPage(isp.id);
+
+  // Refresh specific pages immediately on nav
+  if (pageId === 'ai')     renderAI();
+  if (pageId === 'alerts') renderAlerts();
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 16: UTILITY FUNCTIONS
+────────────────────────────────────────────────────────── */
+
+// Set element innerHTML by id
+function setEl(id, html) {
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = html;
+}
+
+// Set element text with colour
+function setElC(id, text, color) {
+  const el = document.getElementById(id);
+  if (el) { el.textContent = text; el.style.color = color; }
+}
+
+// Show toast notification
+function toast(msg, type = 'ok') {
+  const icons = { ok: 'fa-circle-check', warn: 'fa-triangle-exclamation', crit: 'fa-circle-exclamation' };
+  const el    = document.createElement('div');
+  el.className  = `toast ${type}`;
+  el.innerHTML  = `<i class="fa-solid ${icons[type]}"></i> ${msg}`;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 17: MAIN TICK FUNCTION
+   Runs every 3 seconds via setInterval.
+   Order: update data → push history → render pages → charts
+────────────────────────────────────────────────────────── */
+let tickCount = 0;
+
+function mainTick() {
+  tickCount++;
+
+  // 1. Update all ISP data (simulation engine)
+  updateNetworkData();
+
+  // 2. Push new values to history arrays (for charts)
+  pushHistory();
+
+  // 3. Update clock
+  const now = now12();
+  setEl('clock', now);
+
+  // 4. Render active page
+  const activePage = document.querySelector('.page.active');
+  const activeId   = activePage ? activePage.id.replace('page-', '') : 'overview';
+
+  renderOverview();  // always update overview KPIs (topbar alert count etc.)
+
+  if (activeId === 'charts')   { /* charts updated below */ }
+  if (activeId === 'ai')       renderAI();
+  if (activeId === 'alerts')   renderAlerts();
+
+  // Check if it's an ISP page
+  const activeISP = ISP_CONFIG.find(x => x.id.toLowerCase() === activeId);
+  if (activeISP) buildISPPage(activeISP.id);
+
+  // 5. Update all charts (works regardless of active page)
+  updateAllCharts();
+}
+
+/* ──────────────────────────────────────────────────────────
+   SECTION 18: BOOT — run first tick immediately, then every 3s
+────────────────────────────────────────────────────────── */
+window.addEventListener('DOMContentLoaded', () => {
+  // Push initial data to history before first render
+  pushHistory();
+  renderOverview();
+  renderAlerts();
+  updateAllCharts();
+  setEl('clock', now12());
+
+  // Start the live simulation loop
+  setInterval(mainTick, 3000);
+
+  // Keep clock updating every second
+  setInterval(() => { setEl('clock', now12()); }, 1000);
+});
+
+</script>
+</body>
+</html>

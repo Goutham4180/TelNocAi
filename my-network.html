@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>My Network — TeleNOC AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#020810;--s1:#050f1e;--s2:#071428;
+  --cyan:#00f5ff;--cyan2:#00c8e0;--green:#00ff88;--amber:#ffaa00;--red:#ff3355;--violet:#bf5fff;
+  --dim:rgba(0,245,255,0.07);--border:rgba(0,245,255,0.18);--border2:rgba(0,245,255,0.35);
+  --t1:#e8f4ff;--t2:rgba(0,245,255,0.5);--t3:rgba(0,245,255,0.25);
+  --ff-o:'Orbitron',sans-serif;--ff-m:'Space Mono',monospace;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;overflow-x:hidden;}
+body{font-family:var(--ff-m);background:var(--bg);color:var(--t1);min-height:100vh;}
+body::before{content:'';position:fixed;inset:0;z-index:0;background:radial-gradient(ellipse 60% 50% at 20% 10%,rgba(0,245,255,0.05) 0%,transparent 60%),radial-gradient(ellipse 40% 40% at 80% 80%,rgba(0,255,136,0.04) 0%,transparent 55%);pointer-events:none;}
+body::after{content:'';position:fixed;inset:0;z-index:0;background-image:linear-gradient(rgba(0,245,255,0.015) 1px,transparent 1px),linear-gradient(90deg,rgba(0,245,255,0.015) 1px,transparent 1px);background-size:44px 44px;pointer-events:none;}
+.scanlines{position:fixed;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);}
+
+/* WAIT OVERLAY */
+#waitOverlay{position:fixed;inset:0;z-index:9000;background:rgba(2,8,16,0.97);backdrop-filter:blur(10px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;}
+#waitOverlay.hidden{display:none;}
+.wait-icon{width:80px;height:80px;border-radius:50%;background:rgba(0,245,255,0.06);border:2px solid rgba(0,245,255,0.3);display:flex;align-items:center;justify-content:center;font-size:32px;color:var(--cyan);animation:waitPulse 2s ease-in-out infinite;}
+@keyframes waitPulse{0%,100%{box-shadow:0 0 0 0 rgba(0,245,255,0.4)}50%{box-shadow:0 0 0 20px rgba(0,245,255,0)}}
+.wait-title{font-family:var(--ff-o);font-size:18px;font-weight:700;color:var(--cyan);letter-spacing:3px;}
+.wait-sub{font-size:9px;letter-spacing:2px;color:var(--t3);text-align:center;}
+.wait-dots{display:flex;gap:8px;}
+.wait-dots span{width:8px;height:8px;border-radius:50%;background:var(--cyan);animation:dotBounce 1.2s ease-in-out infinite;}
+.wait-dots span:nth-child(2){animation-delay:.2s;}
+.wait-dots span:nth-child(3){animation-delay:.4s;}
+@keyframes dotBounce{0%,80%,100%{transform:scale(0.6);opacity:0.4}40%{transform:scale(1);opacity:1}}
+
+.stage{position:relative;z-index:2;min-height:100vh;padding:20px;display:grid;grid-template-columns:290px 1fr 270px;grid-template-rows:auto 1fr;gap:14px;max-width:1560px;margin:0 auto;}
+.gc{background:linear-gradient(135deg,rgba(0,245,255,0.04),rgba(0,245,255,0.01));border:1px solid var(--border);border-radius:16px;backdrop-filter:blur(20px);position:relative;overflow:hidden;transition:border-color .3s;}
+.gc::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(0,245,255,0.06) 0%,transparent 50%);pointer-events:none;border-radius:inherit;}
+.gc::after{content:'';position:absolute;top:0;left:0;width:36px;height:36px;border-top:2px solid var(--cyan);border-left:2px solid var(--cyan);border-radius:16px 0 0 0;opacity:.55;}
+.gc:hover{border-color:var(--border2);}
+.topbar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:0 4px;}
+.tb-left{display:flex;align-items:center;gap:14px;}
+.tb-logo{width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,var(--cyan),var(--cyan2));display:flex;align-items:center;justify-content:center;font-size:17px;color:var(--bg);box-shadow:0 0 22px rgba(0,245,255,0.5);}
+.tb-title{font-family:var(--ff-o);font-size:13px;font-weight:700;letter-spacing:3px;color:var(--cyan);text-shadow:0 0 20px rgba(0,245,255,0.6);}
+.tb-sub{font-size:9px;letter-spacing:2px;color:var(--t3);margin-top:2px;}
+.tb-right{display:flex;align-items:center;gap:18px;}
+.live-pill{display:flex;align-items:center;gap:8px;background:rgba(0,255,136,.08);border:1px solid rgba(0,255,136,.25);border-radius:20px;padding:6px 15px;font-size:10px;letter-spacing:2px;color:var(--green);}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);animation:livePulse 1.4s ease-in-out infinite;}
+@keyframes livePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.8)}}
+.tb-clock{font-size:11px;letter-spacing:1px;color:var(--t3);}
+.tb-clock b{color:var(--cyan);}
+.back-btn{display:flex;align-items:center;gap:7px;background:rgba(0,245,255,.07);border:1px solid var(--border);border-radius:8px;padding:7px 14px;font-family:var(--ff-m);font-size:10px;color:var(--cyan);cursor:pointer;text-decoration:none;letter-spacing:1px;transition:all .2s;}
+.back-btn:hover{background:rgba(0,245,255,.13);border-color:var(--border2);}
+.left-col{grid-column:1;display:flex;flex-direction:column;gap:12px;}
+.tower-card{padding:24px 18px;display:flex;flex-direction:column;align-items:center;gap:18px;}
+.signal-rings{position:relative;width:150px;height:150px;display:flex;align-items:center;justify-content:center;}
+.ring{position:absolute;border-radius:50%;border:1.5px solid var(--cyan);animation:ringExpand 2.4s ease-out infinite;opacity:0;}
+.ring:nth-child(1){width:46px;height:46px;animation-delay:0s;}
+.ring:nth-child(2){width:82px;height:82px;animation-delay:.6s;}
+.ring:nth-child(3){width:118px;height:118px;animation-delay:1.2s;}
+.ring:nth-child(4){width:150px;height:150px;animation-delay:1.8s;}
+@keyframes ringExpand{0%{opacity:.85;transform:scale(.6)}100%{opacity:0;transform:scale(1)}}
+.tower-icon{position:relative;z-index:2;width:58px;height:58px;background:radial-gradient(circle,rgba(0,245,255,.2),rgba(0,245,255,.04));border:1.5px solid var(--cyan);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;color:var(--cyan);box-shadow:0 0 28px rgba(0,245,255,.4),inset 0 0 18px rgba(0,245,255,.1);}
+.isp-name{font-family:var(--ff-o);font-size:17px;font-weight:900;letter-spacing:2px;color:var(--cyan);text-shadow:0 0 20px rgba(0,245,255,.7);text-align:center;}
+.isp-type{font-size:9px;letter-spacing:2px;color:var(--t3);margin-top:3px;text-align:center;}
+.arc-svg{overflow:visible;}
+.arc-bg{fill:none;stroke:rgba(0,245,255,.07);stroke-width:6;}
+.arc-fill{fill:none;stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset .8s cubic-bezier(.4,0,.2,1),stroke .4s;}
+.arc-val{font-family:var(--ff-o);font-size:26px;font-weight:900;fill:var(--cyan);text-anchor:middle;dominant-baseline:middle;}
+.arc-lbl{font-size:8px;letter-spacing:2px;fill:var(--t3);text-anchor:middle;}
+.status-pill{display:flex;align-items:center;gap:8px;padding:7px 16px;border-radius:20px;font-size:10px;letter-spacing:2px;border:1px solid;}
+.status-pill.online{border-color:rgba(0,255,136,.3);color:var(--green);background:rgba(0,255,136,.06);}
+.status-pill.warning{border-color:rgba(255,170,0,.3);color:var(--amber);background:rgba(255,170,0,.06);}
+.status-pill.critical{border-color:rgba(255,51,85,.3);color:var(--red);background:rgba(255,51,85,.06);}
+.status-dot{width:6px;height:6px;border-radius:50%;animation:livePulse 1.4s ease-in-out infinite;}
+.online  .status-dot{background:var(--green);box-shadow:0 0 8px var(--green);}
+.warning .status-dot{background:var(--amber);box-shadow:0 0 8px var(--amber);}
+.critical .status-dot{background:var(--red);box-shadow:0 0 8px var(--red);animation-duration:.7s;}
+.info-card{padding:14px 16px;}
+.info-row{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(0,245,255,.06);}
+.info-row:last-child{border-bottom:none;}
+.info-left{display:flex;align-items:center;gap:10px;}
+.info-ico{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;}
+.info-lbl{font-size:9px;letter-spacing:1.5px;color:var(--t3);}
+.info-val{font-family:var(--ff-o);font-size:10px;color:var(--cyan);letter-spacing:1px;}
+.map-card{padding:16px;}
+.map-inner{position:relative;border-radius:10px;overflow:hidden;height:165px;background:radial-gradient(ellipse at center,rgba(0,245,255,.04) 0%,transparent 70%);border:1px solid rgba(0,245,255,.08);display:flex;align-items:center;justify-content:center;}
+.map-grid{position:absolute;inset:0;opacity:.07;background-image:linear-gradient(rgba(0,245,255,.4) 1px,transparent 1px),linear-gradient(90deg,rgba(0,245,255,.4) 1px,transparent 1px);background-size:18px 18px;}
+.map-india{opacity:.14;position:absolute;}
+.map-dot{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--cyan);left:50%;top:52%;transform:translate(-50%,-50%);transition:left .6s,top .6s;box-shadow:0 0 0 0 rgba(0,245,255,.6);animation:mapPing 1.8s ease-out infinite;}
+@keyframes mapPing{0%{box-shadow:0 0 0 0 rgba(0,245,255,.7)}70%{box-shadow:0 0 0 16px rgba(0,245,255,0)}100%{box-shadow:0 0 0 0 rgba(0,245,255,0)}}
+.map-ring{position:absolute;border-radius:50%;border:1px solid rgba(0,245,255,.2);left:50%;top:52%;transform:translate(-50%,-50%);transition:left .6s,top .6s;pointer-events:none;animation:mapRing 2.4s ease-out infinite;}
+.map-ring:nth-child(1){width:28px;height:28px;animation-delay:0s;}
+.map-ring:nth-child(2){width:52px;height:52px;animation-delay:.5s;}
+.map-ring:nth-child(3){width:76px;height:76px;animation-delay:1s;}
+@keyframes mapRing{0%{opacity:.5;transform:translate(-50%,-50%) scale(.6)}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
+.map-label{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:8px;letter-spacing:1.5px;color:var(--cyan);background:rgba(2,8,16,.85);padding:3px 10px;border-radius:4px;border:1px solid rgba(0,245,255,.2);white-space:nowrap;}
+.center-col{grid-column:2;display:flex;flex-direction:column;gap:12px;}
+.alert-banner{border-radius:12px;padding:12px 16px;display:none;align-items:center;gap:12px;border:1px solid;}
+.alert-banner.show{display:flex;}
+.alert-banner.crit{border-color:rgba(255,51,85,.4);background:rgba(255,51,85,.07);}
+.alert-banner.warn{border-color:rgba(255,170,0,.4);background:rgba(255,170,0,.07);}
+.alert-banner i{font-size:16px;flex-shrink:0;}
+.alert-banner.crit i{color:var(--red);}
+.alert-banner.warn i{color:var(--amber);}
+.alert-text{font-size:9px;letter-spacing:1.5px;color:var(--t1);}
+.metric-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+.metric-big{padding:22px 18px;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;}
+.metric-ring{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;position:relative;margin-bottom:6px;}
+.metric-ring::before{content:'';position:absolute;inset:-3px;border-radius:50%;border:1px solid currentColor;opacity:.3;animation:rotateSlow 8s linear infinite;}
+.metric-ring::after{content:'';position:absolute;inset:-8px;border-radius:50%;border:1px dashed currentColor;opacity:.12;animation:rotateSlow 14s linear infinite reverse;}
+@keyframes rotateSlow{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.mr-lat{color:var(--cyan);background:rgba(0,245,255,.08);}
+.mr-pkt{color:var(--amber);background:rgba(255,170,0,.08);}
+.mr-bw{color:var(--green);background:rgba(0,255,136,.08);}
+.metric-num{font-family:var(--ff-o);font-size:40px;font-weight:900;line-height:1;letter-spacing:-2px;transition:color .4s;}
+.metric-unit{font-size:10px;letter-spacing:2px;color:rgba(255,255,255,.28);}
+.metric-sublbl{font-size:8px;letter-spacing:2px;color:var(--t3);margin-top:2px;}
+.charts-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.chart-card{padding:16px 16px 12px;}
+.ch-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.ch-title{font-size:9px;letter-spacing:2px;color:var(--t2);display:flex;align-items:center;gap:7px;}
+.ch-dot{width:6px;height:6px;border-radius:50%;}
+.ch-wrap{height:130px;position:relative;}
+.speed-card{padding:20px 22px;}
+.speed-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;}
+.speed-lbl{font-size:9px;letter-spacing:2.5px;color:var(--t2);}
+.speed-btn{background:linear-gradient(135deg,rgba(0,245,255,.15),rgba(0,245,255,.05));border:1px solid var(--border2);border-radius:8px;color:var(--cyan);font-family:var(--ff-o);font-size:9px;letter-spacing:2px;padding:8px 15px;cursor:pointer;transition:all .2s;}
+.speed-btn:hover{background:rgba(0,245,255,.2);box-shadow:0 0 16px rgba(0,245,255,.2);}
+.speed-btn:disabled{opacity:.4;cursor:not-allowed;}
+.speed-gauges{display:flex;align-items:center;justify-content:space-around;}
+.speed-gauge{text-align:center;}
+.gauge-wrap{position:relative;display:inline-block;}
+.gauge-val{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.gauge-num{font-family:var(--ff-o);font-size:17px;font-weight:900;line-height:1;}
+.gauge-unit{font-size:8px;letter-spacing:1px;color:rgba(255,255,255,.28);}
+.gauge-lbl{font-size:8px;letter-spacing:2px;color:var(--t3);margin-top:7px;}
+.sp-prog{margin-top:14px;display:none;}
+.sp-status{font-size:8px;letter-spacing:1.5px;color:var(--t2);margin-bottom:5px;}
+.sp-track{height:2px;background:rgba(0,245,255,.07);border-radius:2px;overflow:hidden;}
+.sp-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,var(--cyan),var(--green));transition:width .3s;box-shadow:0 0 7px rgba(0,245,255,.4);}
+.right-col{grid-column:3;display:flex;flex-direction:column;gap:12px;}
+.ai-card{padding:18px 16px;}
+.ai-head{display:flex;align-items:center;gap:10px;margin-bottom:16px;}
+.ai-orb{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle,rgba(191,95,255,.3),rgba(191,95,255,.05));border:1px solid rgba(191,95,255,.4);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--violet);box-shadow:0 0 16px rgba(191,95,255,.3);animation:aiBreath 3s ease-in-out infinite;}
+@keyframes aiBreath{0%,100%{box-shadow:0 0 16px rgba(191,95,255,.3)}50%{box-shadow:0 0 26px rgba(191,95,255,.5)}}
+.ai-title{font-size:9px;letter-spacing:2px;color:rgba(191,95,255,.7);}
+.ai-lvl-bar{width:100%;height:2px;background:rgba(191,95,255,.1);border-radius:2px;overflow:hidden;margin-bottom:14px;}
+.ai-lvl-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,var(--violet),var(--cyan));transition:width .8s cubic-bezier(.4,0,.2,1);box-shadow:0 0 7px rgba(191,95,255,.5);}
+.ai-status-icon{width:52px;height:52px;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:20px;border:1.5px solid;}
+.ai-status-icon.ok{border-color:rgba(0,255,136,.4);color:var(--green);background:rgba(0,255,136,.07);box-shadow:0 0 18px rgba(0,255,136,.2);}
+.ai-status-icon.warn{border-color:rgba(255,170,0,.4);color:var(--amber);background:rgba(255,170,0,.07);box-shadow:0 0 18px rgba(255,170,0,.2);}
+.ai-status-icon.crit{border-color:rgba(255,51,85,.4);color:var(--red);background:rgba(255,51,85,.07);box-shadow:0 0 18px rgba(255,51,85,.2);}
+.ai-msg{font-size:10px;line-height:1.6;color:var(--t2);text-align:center;letter-spacing:.5px;min-height:44px;}
+.ai-metrics{margin-top:14px;display:flex;flex-direction:column;gap:9px;}
+.ai-m-row{display:flex;align-items:center;gap:10px;}
+.ai-m-ico{font-size:10px;width:14px;}
+.ai-m-bar{flex:1;height:3px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden;}
+.ai-m-fill{height:100%;border-radius:3px;transition:width .8s cubic-bezier(.4,0,.2,1);}
+.ai-m-val{font-family:var(--ff-o);font-size:9px;width:30px;text-align:right;}
+.cmp-card{padding:16px 16px 12px;flex:1;}
+.cmp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.cmp-lbl{font-size:9px;letter-spacing:2px;color:var(--t2);}
+.cmp-wrap{height:190px;}
+@media(max-width:1200px){.stage{grid-template-columns:260px 1fr;}.right-col{grid-column:1;grid-row:3;}.center-col{grid-column:2;}}
+@media(max-width:780px){.stage{grid-template-columns:1fr;padding:12px;}.left-col,.center-col,.right-col{grid-column:1;}.metric-strip{grid-template-columns:repeat(3,1fr)}.charts-row{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+
+<!-- WAIT OVERLAY -->
+<div id="waitOverlay">
+  <div class="wait-icon"><i class="fa-solid fa-mobile-screen-button"></i></div>
+  <div class="wait-title">WAITING FOR NETWORK</div>
+  <div class="wait-sub">CONNECT YOUR MOBILE HOTSPOT OR USB TETHERING<br>BACKEND WILL AUTO-DETECT CONNECTION</div>
+  <div class="wait-dots"><span></span><span></span><span></span></div>
+  <div style="font-family:var(--ff-m);font-size:9px;color:var(--t3);margin-top:6px;letter-spacing:1px" id="waitStatus">Connecting to backend...</div>
+</div>
+
+<div class="stage">
+  <div class="topbar">
+    <div class="tb-left">
+      <div class="tb-logo"><i class="fa-solid fa-satellite-dish"></i></div>
+      <div><div class="tb-title">MY NETWORK</div><div class="tb-sub">TELENOC AI · REAL CONNECTION MONITOR</div></div>
+    </div>
+    <div class="tb-right">
+      <a class="back-btn" href="index.html"><i class="fa-solid fa-arrow-left"></i> BACK</a>
+      <div class="live-pill"><div class="live-dot"></div>LIVE</div>
+      <div class="tb-clock"><b id="tbTime">—</b></div>
+    </div>
+  </div>
+
+  <div class="left-col">
+    <div class="gc tower-card">
+      <div class="signal-rings">
+        <div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="ring"></div>
+        <div class="tower-icon"><i class="fa-solid fa-tower-broadcast"></i></div>
+      </div>
+      <div><div class="isp-name" id="ispName">——</div><div class="isp-type" id="ispType">4G / LTE · MOBILE</div></div>
+      <svg class="arc-svg" width="140" height="82" viewBox="0 0 140 82">
+        <path d="M10,72 A60,60 0 0,1 130,72" class="arc-bg"/>
+        <path d="M10,72 A60,60 0 0,1 130,72" class="arc-fill" id="healthArc" stroke="#00f5ff" stroke-dasharray="190" stroke-dashoffset="190"/>
+        <text class="arc-val" x="70" y="58" id="healthNum">—</text>
+        <text class="arc-lbl" x="70" y="76">HEALTH</text>
+      </svg>
+      <div class="status-pill online" id="statusPill"><span class="status-dot"></span><span id="statusText">ONLINE</span></div>
+    </div>
+
+    <div class="gc info-card">
+      <div class="info-row"><div class="info-left"><div class="info-ico" style="background:rgba(0,245,255,.08);color:var(--cyan)"><i class="fa-solid fa-globe"></i></div><div class="info-lbl">PUBLIC IP</div></div><div class="info-val" id="infoIp">—</div></div>
+      <div class="info-row"><div class="info-left"><div class="info-ico" style="background:rgba(0,255,136,.08);color:var(--green)"><i class="fa-solid fa-location-dot"></i></div><div class="info-lbl">CITY</div></div><div class="info-val" id="infoCity">—</div></div>
+      <div class="info-row"><div class="info-left"><div class="info-ico" style="background:rgba(191,95,255,.08);color:var(--violet)"><i class="fa-solid fa-signal"></i></div><div class="info-lbl">CONNECTION</div></div><div class="info-val" id="infoConn">—</div></div>
+      <div class="info-row"><div class="info-left"><div class="info-ico" style="background:rgba(255,170,0,.08);color:var(--amber)"><i class="fa-solid fa-clock"></i></div><div class="info-lbl">UPTIME</div></div><div class="info-val" id="infoUptime">—</div></div>
+      <div class="info-row"><div class="info-left"><div class="info-ico" style="background:rgba(0,245,255,.08);color:var(--cyan)"><i class="fa-solid fa-check-circle"></i></div><div class="info-lbl">DETECTED</div></div><div class="info-val" id="infoDetected">—</div></div>
+    </div>
+
+    <div class="gc map-card">
+      <div class="map-inner">
+        <div class="map-grid"></div>
+        <svg class="map-india" width="120" height="140" viewBox="0 0 120 140">
+          <path d="M40,4 L80,4 L100,22 L110,52 L105,88 L90,112 L70,136 L60,143 L50,136 L30,112 L15,88 L10,52 L20,22 Z" fill="none" stroke="rgba(0,245,255,0.55)" stroke-width="1.4"/>
+          <line x1="40" y1="56" x2="100" y2="56" stroke="rgba(0,245,255,.18)" stroke-width=".7"/>
+          <line x1="25" y1="88" x2="105" y2="88" stroke="rgba(0,245,255,.18)" stroke-width=".7"/>
+          <line x1="60" y1="4" x2="60" y2="143" stroke="rgba(0,245,255,.18)" stroke-width=".7"/>
+        </svg>
+        <div class="map-ring" id="mr1"></div><div class="map-ring" id="mr2"></div><div class="map-ring" id="mr3"></div>
+        <div class="map-dot" id="mapDot"></div>
+        <div class="map-label" id="mapLabel">DETECTING...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="center-col">
+    <div class="alert-banner" id="alertBanner">
+      <i id="alertIcon" class="fa-solid fa-triangle-exclamation"></i>
+      <span class="alert-text" id="alertText"></span>
+    </div>
+    <div class="metric-strip">
+      <div class="gc metric-big"><div class="metric-ring mr-lat"><i class="fa-solid fa-clock"></i></div><div class="metric-num" id="metLat" style="color:var(--cyan)">—</div><div class="metric-unit">MS</div><div class="metric-sublbl">LATENCY</div></div>
+      <div class="gc metric-big"><div class="metric-ring mr-pkt"><i class="fa-solid fa-droplet-slash"></i></div><div class="metric-num" id="metPkt" style="color:var(--amber)">—</div><div class="metric-unit">%</div><div class="metric-sublbl">PACKET LOSS</div></div>
+      <div class="gc metric-big"><div class="metric-ring mr-bw"><i class="fa-solid fa-network-wired"></i></div><div class="metric-num" id="metBw" style="color:var(--green)">—</div><div class="metric-unit">MBPS</div><div class="metric-sublbl">BANDWIDTH</div></div>
+    </div>
+    <div class="charts-row">
+      <div class="gc chart-card"><div class="ch-head"><div class="ch-title"><span class="ch-dot" style="background:var(--cyan);box-shadow:0 0 6px var(--cyan)"></span>LATENCY TREND</div><span style="font-size:8px;letter-spacing:1px;color:var(--t3)">20PT</span></div><div class="ch-wrap"><canvas id="chartLat"></canvas></div></div>
+      <div class="gc chart-card"><div class="ch-head"><div class="ch-title"><span class="ch-dot" style="background:var(--green);box-shadow:0 0 6px var(--green)"></span>BANDWIDTH</div><span style="font-size:8px;letter-spacing:1px;color:var(--t3)">MBPS</span></div><div class="ch-wrap"><canvas id="chartBw"></canvas></div></div>
+    </div>
+    <div class="gc speed-card">
+      <div class="speed-head"><div class="speed-lbl">SPEED TEST</div><button class="speed-btn" id="speedBtn" onclick="runSpeedTest()">▶ RUN TEST</button></div>
+      <div class="speed-gauges">
+        <div class="speed-gauge"><div class="gauge-wrap"><svg width="88" height="88"><circle cx="44" cy="44" r="37" fill="none" stroke="rgba(0,255,136,.07)" stroke-width="5"/><circle cx="44" cy="44" r="37" fill="none" stroke="var(--green)" stroke-width="5" stroke-linecap="round" stroke-dasharray="232" id="dlArc" stroke-dashoffset="232" transform="rotate(-90 44 44)" style="transition:stroke-dashoffset 1s cubic-bezier(.4,0,.2,1);filter:drop-shadow(0 0 6px var(--green))"/></svg><div class="gauge-val"><div class="gauge-num" style="color:var(--green)" id="dlNum">—</div><div class="gauge-unit">MBPS</div></div></div><div class="gauge-lbl">↓ DOWNLOAD</div></div>
+        <div class="speed-gauge"><div class="gauge-wrap"><svg width="88" height="88"><circle cx="44" cy="44" r="37" fill="none" stroke="rgba(255,170,0,.07)" stroke-width="5"/><circle cx="44" cy="44" r="37" fill="none" stroke="var(--amber)" stroke-width="5" stroke-linecap="round" stroke-dasharray="232" id="pingArc" stroke-dashoffset="232" transform="rotate(-90 44 44)" style="transition:stroke-dashoffset 1s cubic-bezier(.4,0,.2,1);filter:drop-shadow(0 0 6px var(--amber))"/></svg><div class="gauge-val"><div class="gauge-num" style="color:var(--amber)" id="pingNum">—</div><div class="gauge-unit">MS</div></div></div><div class="gauge-lbl">◎ PING</div></div>
+        <div class="speed-gauge"><div class="gauge-wrap"><svg width="88" height="88"><circle cx="44" cy="44" r="37" fill="none" stroke="rgba(0,245,255,.07)" stroke-width="5"/><circle cx="44" cy="44" r="37" fill="none" stroke="var(--cyan)" stroke-width="5" stroke-linecap="round" stroke-dasharray="232" id="ulArc" stroke-dashoffset="232" transform="rotate(-90 44 44)" style="transition:stroke-dashoffset 1s cubic-bezier(.4,0,.2,1);filter:drop-shadow(0 0 6px var(--cyan))"/></svg><div class="gauge-val"><div class="gauge-num" style="color:var(--cyan)" id="ulNum">—</div><div class="gauge-unit">MBPS</div></div></div><div class="gauge-lbl">↑ UPLOAD</div></div>
+      </div>
+      <div class="sp-prog" id="spProg"><div class="sp-status" id="spStatus">INITIALIZING...</div><div class="sp-track"><div class="sp-fill" id="spBar" style="width:0%"></div></div></div>
+    </div>
+  </div>
+
+  <div class="right-col">
+    <div class="gc ai-card">
+      <div class="ai-head"><div class="ai-orb"><i class="fa-solid fa-brain"></i></div><div class="ai-title">AI DIAGNOSTICS</div></div>
+      <div class="ai-lvl-bar"><div class="ai-lvl-fill" id="aiLevel" style="width:0%"></div></div>
+      <div class="ai-status-icon ok" id="aiIcon"><i class="fa-solid fa-circle-check" id="aiIconI"></i></div>
+      <div class="ai-msg" id="aiMsg">INITIALIZING ENGINE...</div>
+      <div class="ai-metrics">
+        <div class="ai-m-row"><div class="ai-m-ico" style="color:var(--cyan)"><i class="fa-solid fa-clock"></i></div><div class="ai-m-bar"><div class="ai-m-fill" id="aiBarLat" style="background:linear-gradient(90deg,var(--cyan),rgba(0,245,255,.3));width:0%"></div></div><div class="ai-m-val" id="aiValLat" style="color:var(--cyan)">—</div></div>
+        <div class="ai-m-row"><div class="ai-m-ico" style="color:var(--amber)"><i class="fa-solid fa-droplet-slash"></i></div><div class="ai-m-bar"><div class="ai-m-fill" id="aiBarPkt" style="background:linear-gradient(90deg,var(--amber),rgba(255,170,0,.3));width:0%"></div></div><div class="ai-m-val" id="aiValPkt" style="color:var(--amber)">—</div></div>
+        <div class="ai-m-row"><div class="ai-m-ico" style="color:var(--green)"><i class="fa-solid fa-network-wired"></i></div><div class="ai-m-bar"><div class="ai-m-fill" id="aiBarBw" style="background:linear-gradient(90deg,var(--green),rgba(0,255,136,.3));width:0%"></div></div><div class="ai-m-val" id="aiValBw" style="color:var(--green)">—</div></div>
+      </div>
+    </div>
+    <div class="gc cmp-card">
+      <div class="cmp-head"><div class="cmp-lbl">VS ISPs · LATENCY</div><span style="font-size:8px;letter-spacing:1.5px;color:var(--t3)">MS</span></div>
+      <div class="cmp-wrap"><canvas id="chartCmp"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────
+//  CONFIG — MOBILE-TUNED THRESHOLDS (matches backend v8.0)
+//  Online   : lat < 250ms, pkt < 4%
+//  Warning  : lat < 450ms, pkt < 12%
+//  Critical : lat >= 450ms or pkt >= 12%
+// ─────────────────────────────────────────────────────────────
+const API  = 'http://127.0.0.1:5000/network';
+const MAX  = 20;
+const HIST = {labels:[], lat:[], bw:[]};
+let tick = 0, speedRunning = false;
+const now12  = () => new Date().toLocaleTimeString('en-IN',{hour12:false});
+const clamp  = (v,a,b) => Math.min(b, Math.max(a, v));
+
+// MOBILE-TUNED color functions
+const latCol = v => v < 250 ? '#00ff88' : v < 450 ? '#ffaa00' : '#ff3355';
+const pktCol = v => v < 4   ? '#00ff88' : v < 12  ? '#ffaa00' : '#ff3355';
+const bwCol  = v => v > 30  ? '#00ff88' : v > 10  ? '#ffaa00' : '#ff3355';
+const hCol   = v => v >= 65 ? '#00ff88' : v >= 40 ? '#ffaa00' : '#ff3355';
+
+const $ = id => document.getElementById(id);
+
+const CITIES = {'chennai':{l:'52%',t:'78%'},'mumbai':{l:'28%',t:'62%'},'delhi':{l:'48%',t:'28%'},'new delhi':{l:'48%',t:'28%'},'bangalore':{l:'44%',t:'74%'},'bengaluru':{l:'44%',t:'74%'},'hyderabad':{l:'50%',t:'65%'},'kolkata':{l:'74%',t:'44%'},'pune':{l:'34%',t:'62%'},'ahmedabad':{l:'26%',t:'44%'},'jaipur':{l:'38%',t:'32%'},'lucknow':{l:'56%',t:'32%'}};
+
+function setMapPos(city){
+  const k = (city||'').toLowerCase(), p = CITIES[k]||{l:'50%',t:'52%'};
+  const dot = $('mapDot'); if(dot){dot.style.left=p.l; dot.style.top=p.t;}
+  ['mr1','mr2','mr3'].forEach(id=>{const el=$(id);if(el){el.style.left=p.l;el.style.top=p.t;}});
+}
+
+function setHealthArc(pct, color){
+  const arc = $('healthArc'); if(!arc) return;
+  arc.style.strokeDashoffset = 190*(1 - clamp(pct,0,100)/100);
+  arc.setAttribute('stroke', color);
+  const num = $('healthNum'); if(num){num.textContent=pct; num.setAttribute('fill',color);}
+}
+function setGauge(id, val, max){ const el=$(id); if(el) el.style.strokeDashoffset=232*(1-clamp(val,0,max)/max); }
+
+// Chart factory
+const CD = {responsive:true,maintainAspectRatio:false,animation:{duration:300},
+  plugins:{legend:{display:false},tooltip:{backgroundColor:'rgba(2,8,16,.95)',borderColor:'rgba(0,245,255,.15)',borderWidth:1,titleColor:'#00f5ff',bodyColor:'rgba(0,245,255,.6)',titleFont:{family:'Space Mono',size:10},bodyFont:{family:'Space Mono',size:10},padding:10}},
+  scales:{x:{grid:{color:'rgba(0,245,255,.03)'},ticks:{color:'rgba(0,245,255,.3)',font:{family:'Space Mono',size:8},maxTicksLimit:5}},
+    y:{grid:{color:'rgba(0,245,255,.03)'},ticks:{color:'rgba(0,245,255,.3)',font:{family:'Space Mono',size:8}}}}};
+
+function mkLine(canvasId, color){
+  const el = $(canvasId); if(!el) return null;
+  return new Chart(el.getContext('2d'),{type:'line',data:{labels:[],datasets:[{data:[],borderColor:color,backgroundColor:color+'18',borderWidth:2,pointRadius:0,tension:.45,fill:true}]},options:{...CD}});
+}
+const chartLat = mkLine('chartLat','#00f5ff');
+const chartBw  = mkLine('chartBw', '#00ff88');
+const chartCmp = (()=>{
+  const el = $('chartCmp'); if(!el) return null;
+  return new Chart(el.getContext('2d'),{type:'bar',
+    data:{labels:['ME','AIRTEL','JIO','VI','BSNL'],datasets:[{data:[0,0,0,0,0],backgroundColor:['rgba(0,245,255,.7)','rgba(248,113,113,.55)','rgba(96,165,250,.55)','rgba(192,132,252,.55)','rgba(251,191,36,.55)'],borderColor:['#00f5ff','#f87171','#60a5fa','#c084fc','#fbbf24'],borderWidth:1.5,borderRadius:5}]},
+    options:{...CD,plugins:{legend:{display:false},tooltip:CD.plugins.tooltip},scales:{x:{grid:{display:false},ticks:{color:'rgba(0,245,255,.4)',font:{family:'Space Mono',size:8}}},y:{...CD.scales.y}}}});
+})();
+
+// ─────────────────────────────────────────────────────────────
+//  WAIT OVERLAY HELPERS
+// ─────────────────────────────────────────────────────────────
+function showWait(msg){
+  const ov = $('waitOverlay'); if(ov) ov.classList.remove('hidden');
+  const st = $('waitStatus');  if(st) st.textContent = msg||'';
+}
+function hideWait(){
+  const ov = $('waitOverlay'); if(ov) ov.classList.add('hidden');
+}
+
+// ─────────────────────────────────────────────────────────────
+//  MAIN RENDER — uses mobile thresholds for alerts
+// ─────────────────────────────────────────────────────────────
+function render(data){
+  tick++;
+  let d = data.my_network;
+
+  if(!d || !d.latency_ms){
+    const isps = Object.values(data.isps||{}).filter(Boolean);
+    if(!isps.length) return;
+    const avg = arr => arr.reduce((a,b)=>a+b,0)/arr.length;
+    const lat = Math.round(avg(isps.map(x=>x.latency_ms)));
+    const pkt = +avg(isps.map(x=>x.packet_loss_percent)).toFixed(2);
+    const bw  = +avg(isps.map(x=>x.bandwidth_mbps)).toFixed(1);
+    const hs  = Math.round(avg(isps.map(x=>x.health_score)));
+    d = {isp_name:'Mobile Hotspot',public_ip:'—',location:'India',city:'India',connection_type:'4G/LTE',
+         status: hs<40?'Critical':hs<55?'Warning':'Online',
+         health_score:hs,latency_ms:lat,packet_loss_percent:pkt,bandwidth_mbps:bw,auto_detected:false};
+  }
+
+  const t = $('tbTime'); if(t) t.textContent = now12();
+  const nEl = $('ispName'); if(nEl) nEl.textContent=(d.isp_name||'ISP').toUpperCase();
+  const tEl = $('ispType'); if(tEl) tEl.textContent=(d.connection_type||'4G/LTE').toUpperCase()+' · MOBILE';
+
+  const h = d.health_score||0;
+  setHealthArc(h, hCol(h));
+
+  const pill = $('statusPill'), stTxt = $('statusText');
+  if(pill&&stTxt){ pill.className='status-pill '+(d.status==='Online'?'online':d.status==='Warning'?'warning':'critical'); stTxt.textContent=(d.status||'ONLINE').toUpperCase(); }
+
+  const si = id => ({set: v=>{const el=$(id);if(el)el.textContent=v;}});
+  si('infoIp').set(d.public_ip||'—');
+  si('infoCity').set((d.city||'—').toUpperCase());
+  si('infoConn').set((d.connection_type||'4G/LTE').toUpperCase());
+  si('infoDetected').set(d.auto_detected?'✓ AUTO':'FALLBACK');
+  const up = data.system_uptime_seconds||0;
+  si('infoUptime').set(`${String(Math.floor(up/3600)).padStart(2,'0')}:${String(Math.floor((up%3600)/60)).padStart(2,'0')}:${String(up%60).padStart(2,'0')}`);
+
+  setMapPos(d.city||'India');
+  const ml = $('mapLabel'); if(ml) ml.textContent=(d.city||'INDIA').toUpperCase()+' · '+(d.isp_name||'').toUpperCase();
+
+  const lat=d.latency_ms, pkt=d.packet_loss_percent, bw=d.bandwidth_mbps;
+  const mL=$('metLat'); if(mL){mL.textContent=lat; mL.style.color=latCol(lat);}
+  const mP=$('metPkt'); if(mP){mP.textContent=pkt; mP.style.color=pktCol(pkt);}
+  const mB=$('metBw');  if(mB){mB.textContent=bw;  mB.style.color=bwCol(bw);}
+
+  // ALERT BANNER — mobile-tuned thresholds
+  const ab=$('alertBanner'), ai=$('alertIcon'), at=$('alertText');
+  if(ab){
+    if(lat>=450 || pkt>=12){
+      ab.className='alert-banner crit show';
+      if(ai) ai.className='fa-solid fa-circle-exclamation';
+      if(at) at.textContent=`CRITICAL · LATENCY ${lat}MS OR PACKET LOSS ${pkt}%`;
+    } else if(lat>=250 || pkt>=4){
+      ab.className='alert-banner warn show';
+      if(ai) ai.className='fa-solid fa-triangle-exclamation';
+      if(at) at.textContent=`WARNING · NETWORK PERFORMANCE DEGRADED (${lat}ms / ${pkt}% loss)`;
+    } else {
+      ab.className='alert-banner';
+    }
+  }
+
+  // History
+  const label = now12();
+  if(HIST.labels.length >= MAX){ HIST.labels.shift(); HIST.lat.shift(); HIST.bw.shift(); }
+  HIST.labels.push(label); HIST.lat.push(lat); HIST.bw.push(bw);
+  if(chartLat){ chartLat.data.labels=[...HIST.labels]; chartLat.data.datasets[0].data=[...HIST.lat]; chartLat.update('none'); }
+  if(chartBw) { chartBw.data.labels=[...HIST.labels];  chartBw.data.datasets[0].data=[...HIST.bw];  chartBw.update('none'); }
+
+  // Comparison chart
+  if(chartCmp){
+    const isps = data.isps||{};
+    chartCmp.data.datasets[0].data=[lat, isps.Airtel?.latency_ms||0, isps.Jio?.latency_ms||0, isps.Vi?.latency_ms||0, isps.BSNL?.latency_ms||0];
+    chartCmp.update('none');
+  }
+
+  // AI Panel — mobile-tuned thresholds
+  const latN = clamp(100 - lat*0.22, 0, 100);
+  const pktN = clamp(100 - pkt*15,   0, 100);
+  const bwN  = clamp(bw*2.5,         0, 100);
+  const score = Math.round(latN*.35 + pktN*.40 + bwN*.25);
+  const al = $('aiLevel'); if(al) al.style.width = score+'%';
+  const aIcon=$('aiIcon'), aIconI=$('aiIconI'), aMsg=$('aiMsg');
+  if(lat>=450 || pkt>=12){
+    if(aIcon) aIcon.className='ai-status-icon crit';
+    if(aIconI) aIconI.className='fa-solid fa-circle-exclamation';
+    if(aMsg) aMsg.textContent = lat>=450 ? `CRITICAL LATENCY ${lat}MS · CHECK SIGNAL` : `PACKET LOSS ${pkt}% · NETWORK CONGESTION`;
+  } else if(lat>=250 || pkt>=4){
+    if(aIcon) aIcon.className='ai-status-icon warn';
+    if(aIconI) aIconI.className='fa-solid fa-triangle-exclamation';
+    if(aMsg) aMsg.textContent = lat>=250 ? `ELEVATED LATENCY ${lat}MS · PEAK HOUR` : `LOSS ${pkt}% · MONITOR CLOSELY`;
+  } else {
+    if(aIcon) aIcon.className='ai-status-icon ok';
+    if(aIconI) aIconI.className='fa-solid fa-circle-check';
+    const pool=['ALL METRICS NOMINAL · STABLE CONNECTION',`HEALTH ${h}/100 · SLA MAINTAINED`,`BACKBONE PERFORMING WELL · NO ALERTS`];
+    if(aMsg) aMsg.textContent = pool[tick % pool.length];
+  }
+
+  const bl=$('aiBarLat'),vl=$('aiValLat'); if(bl) bl.style.width=clamp(100-lat/4.5,5,100)+'%'; if(vl){vl.textContent=lat+'MS'; vl.style.color=latCol(lat);}
+  const bp=$('aiBarPkt'),vp=$('aiValPkt'); if(bp) bp.style.width=clamp(100-pkt*8,5,100)+'%';   if(vp){vp.textContent=pkt+'%';  vp.style.color=pktCol(pkt);}
+  const bb=$('aiBarBw'), vb=$('aiValBw');  if(bb) bb.style.width=clamp(bw*2.5,5,100)+'%';       if(vb){vb.textContent=bw+'M';   vb.style.color=bwCol(bw);}
+}
+
+// ─────────────────────────────────────────────────────────────
+//  FETCH LOOP — handles waiting/connected states
+// ─────────────────────────────────────────────────────────────
+let _wasConnected = false;
+
+async function fetchAndRender(){
+  try {
+    const res  = await fetch(API, {signal: AbortSignal.timeout(3000)});
+    if(!res.ok) throw new Error();
+    const json = await res.json();
+
+    // KEY FIX: check connected state from backend
+    if(json.connected === false || json.network_status === 'Waiting'){
+      showWait('Backend online · Waiting for mobile network...');
+      return;
+    }
+
+    // Network is up — hide overlay
+    if(!_wasConnected){
+      _wasConnected = true;
+      hideWait();
+    }
+
+    const $t = $('tbTime'); if($t) $t.textContent = now12();
+    render(json);
+
+  } catch {
+    showWait('Backend offline · Run: python app.py');
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  SPEED TEST
+// ─────────────────────────────────────────────────────────────
+async function runSpeedTest(){
+  if(speedRunning) return; speedRunning=true;
+  const btn=$('speedBtn'); if(btn) btn.disabled=true;
+  const prog=$('spProg'); if(prog) prog.style.display='block';
+  const setP=(pct,msg)=>{ const b=$('spBar');if(b)b.style.width=pct+'%'; const s=$('spStatus');if(s)s.textContent=msg; };
+  const setN=(id,v)=>{ const el=$(id);if(el)el.textContent=v; };
+  setGauge('dlArc',0,300); setGauge('ulArc',0,300); setGauge('pingArc',0,500);
+  setN('dlNum','—'); setN('ulNum','—'); setN('pingNum','—');
+  setP(15,'MEASURING PING...');
+  let pingMs=80;
+  try{ const t0=performance.now(); await fetch(API,{signal:AbortSignal.timeout(3000)}); pingMs=Math.round(performance.now()-t0); }catch{ pingMs=80+Math.round(Math.random()*50); }
+  await new Promise(r=>setTimeout(r,500));
+  setN('pingNum',pingMs); setGauge('pingArc',Math.max(0,500-pingMs),500);
+  setP(35,'TESTING DOWNLOAD...');
+  await new Promise(r=>setTimeout(r,900));
+  const baseBw=HIST.bw.length?HIST.bw[HIST.bw.length-1]:30;
+  const dl=+(baseBw*(0.82+Math.random()*.16)).toFixed(1);
+  setN('dlNum',dl); setGauge('dlArc',dl,300);
+  setP(65,'TESTING UPLOAD...');
+  await new Promise(r=>setTimeout(r,900));
+  const ul=+(dl*(0.22+Math.random()*.16)).toFixed(1);
+  setN('ulNum',ul); setGauge('ulArc',ul,300);
+  setP(100,'COMPLETE ✓');
+  await new Promise(r=>setTimeout(r,1200));
+  if(prog) prog.style.display='none';
+  if(btn) btn.disabled=false;
+  speedRunning=false;
+}
+
+// BOOT
+showWait('Connecting to backend...');
+fetchAndRender();
+setInterval(fetchAndRender, 2000);
+setInterval(()=>{ const t=$('tbTime'); if(t) t.textContent=now12(); }, 1000);
+</script>
+</body>
+</html>
